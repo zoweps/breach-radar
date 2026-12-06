@@ -45,6 +45,7 @@ export function TopBar() {
       ? Math.floor((snapshot.revealedTiles / snapshot.totalTiles) * 100)
       : 0
   const inCombat = snapshot.combat.target !== null
+  const malus = snapshot.story.malus
   const iceAlive = active?.iceAlive ?? 0
 
   return (
@@ -60,11 +61,19 @@ export function TopBar() {
         <div className="flex items-center gap-2">
           <span
             className={`h-1.5 w-1.5 ${
-              inCombat ? 'bg-ember' : online ? 'bg-phos' : 'bg-phos-dim'
+              malus || inCombat ? 'bg-ember' : online ? 'bg-phos' : 'bg-phos-dim'
             }`}
             aria-hidden="true"
           />
-          <span>{inCombat ? 'CONFLIT ICE' : online ? 'SONDE ACTIVE' : 'SIGNAL FAIBLE'}</span>
+          <span className={malus ? 'text-ember' : undefined}>
+            {malus
+              ? `${malus.label} · ${Math.ceil(malus.remaining)}s`
+              : inCombat
+                ? 'CONFLIT ICE'
+                : online
+                  ? 'SONDE ACTIVE'
+                  : 'SIGNAL FAIBLE'}
+          </span>
         </div>
       </div>
 

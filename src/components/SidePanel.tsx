@@ -3,16 +3,16 @@ import { Boxes, SlidersHorizontal, Sparkles, Swords, Terminal } from 'lucide-rea
 import { CharacterPanel } from './CharacterPanel'
 import { CombatPanel } from './CombatPanel'
 import { LoadoutPanel } from './LoadoutPanel'
+import { TalentsPanel } from './TalentsPanel'
 import { UpgradePanel } from './UpgradePanel'
 import { useGameStore } from '../store/useGameStore'
 
-type TabId = 'terminal' | 'combat' | 'modules' | 'inventory'
+type TabId = 'terminal' | 'combat' | 'modules' | 'inventory' | 'talents'
 
 interface TabDefinition {
-  id: TabId | 'talents'
+  id: TabId
   label: string
   icon: typeof Terminal
-  disabled?: boolean
 }
 
 const TABS: readonly TabDefinition[] = [
@@ -20,7 +20,7 @@ const TABS: readonly TabDefinition[] = [
   { id: 'combat', label: 'Combat', icon: Swords },
   { id: 'modules', label: 'Modules', icon: SlidersHorizontal },
   { id: 'inventory', label: 'Inventaire', icon: Boxes },
-  { id: 'talents', label: 'Talents', icon: Sparkles, disabled: true },
+  { id: 'talents', label: 'Talents', icon: Sparkles },
 ]
 
 const STORAGE_KEY = 'breach-radar:section'
@@ -28,8 +28,8 @@ const STORAGE_KEY = 'breach-radar:section'
 function loadTab(): TabId {
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY)
-    const match = TABS.find((entry) => entry.id === stored && !entry.disabled)
-    if (match) return match.id as TabId
+    const match = TABS.find((entry) => entry.id === stored)
+    if (match) return match.id
   } catch {
     // Stockage local indisponible : on garde l'onglet par défaut.
   }
@@ -46,27 +46,17 @@ interface TabButtonProps {
 
 function TabButton({ definition, index, active, badge, onSelect }: TabButtonProps) {
   const Icon = definition.icon
-  const disabled = definition.disabled === true
 
   return (
     <button
       type="button"
-      disabled={disabled}
-      onClick={() => {
-        if (!disabled) onSelect(definition.id as TabId)
-      }}
+      onClick={() => onSelect(definition.id)}
       aria-current={active ? 'page' : undefined}
-      title={
-        disabled
-          ? `${definition.label} · bientôt`
-          : `${definition.label} · raccourci ${index + 1}`
-      }
+      title={`${definition.label} · raccourci ${index + 1}`}
       className={`relative flex flex-col items-center justify-center gap-1 px-0 py-2 text-[11px] uppercase leading-none tracking-[0.02em] transition-colors sm:text-[12px] ${
         active
           ? 'bg-phos/10 text-phos'
-          : disabled
-            ? 'cursor-not-allowed bg-panel text-dim'
-            : 'bg-panel text-mute hover:bg-panel-2 hover:text-phos'
+          : 'bg-panel text-mute hover:bg-panel-2 hover:text-phos'
       }`}
     >
       {active && (
@@ -74,11 +64,6 @@ function TabButton({ definition, index, active, badge, onSelect }: TabButtonProp
       )}
       <Icon className="h-[18px] w-[18px]" strokeWidth={1.7} />
       <span className="max-w-full truncate">{definition.label}</span>
-      {disabled && (
-        <span className="text-[10px] normal-case leading-none tracking-[0.04em] text-dim">
-          bientôt
-        </span>
-      )}
       {badge > 0 && (
         <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-ember px-1 text-[10px] font-semibold leading-none text-void">
           {badge > 9 ? '9+' : badge}
@@ -117,13 +102,12 @@ export function SidePanel() {
         return
       }
       const index = Number(event.key)
-      if (!Number.isInteger(index) || index < 1 || index > 4) return
+      if (!Number.isInteger(index) || index < 1 || index > 5) return
       const definition = TABS[index - 1]
-      if (!definition || definition.disabled) return
+      if (!definition) return
       event.preventDefault()
-      const next = definition.id as TabId
-      if (next === 'inventory') setReadSerial(dropSerial.current)
-      setTab(next)
+      if (definition.id === 'inventory') setReadSerial(dropSerial.current)
+      setTab(definition.id)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -139,11 +123,13 @@ export function SidePanel() {
     (upgrade) => upgrade.canAfford && !upgrade.maxed,
   ).length
   const inCombat = snapshot.combat.target !== null
+  const talentPoints = snapshot.talents.points
 
-  const badgeFor = (id: TabDefinition['id']): number => {
+  const badgeFor = (id: TabId): number => {
     if (id === 'combat') return tab === 'combat' ? 0 : inCombat ? 1 : 0
     if (id === 'modules') return tab === 'modules' ? 0 : affordable
     if (id === 'inventory') return tab === 'inventory' ? 0 : Math.min(9, unread)
+    if (id === 'talents') return tab === 'talents' ? 0 : Math.min(9, talentPoints)
     return 0
   }
 
@@ -172,6 +158,7 @@ export function SidePanel() {
         {tab === 'combat' && <CombatPanel />}
         {tab === 'modules' && <UpgradePanel />}
         {tab === 'inventory' && <LoadoutPanel />}
+        {tab === 'talents' && <TalentsPanel />}
       </div>
 
       <nav

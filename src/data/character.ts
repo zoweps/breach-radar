@@ -4,6 +4,7 @@ import {
   type ModuleItem,
   type ModuleSlot,
 } from './modules'
+import { ZERO_TALENT_BONUSES, type TalentBonuses } from './talents'
 
 /** Statistiques du Terminal au niveau 1. */
 export const BASE_STATS = {
@@ -58,10 +59,14 @@ function round(value: number, decimals: number): number {
 }
 
 /**
- * Fusionne les affixes équipés avec la progression de niveau.
+ * Fusionne les affixes équipés, la progression de niveau et les talents.
  * Fonction pure : le moteur peut la rappeler à chaque équipement ou niveau.
  */
-export function computeCharacter(level: number, equipment: Equipment): CharacterStats {
+export function computeCharacter(
+  level: number,
+  equipment: Equipment,
+  talents: TalentBonuses = ZERO_TALENT_BONUSES,
+): CharacterStats {
   const bonuses: Record<AffixStat, number> = {
     puissance: 0,
     puissancePct: 0,
@@ -84,15 +89,19 @@ export function computeCharacter(level: number, equipment: Equipment): Character
   const steps = Math.max(0, level - 1)
   const puissance =
     (BASE_STATS.puissance + LEVEL_GROWTH.puissance * steps + bonuses.puissance) *
-    (1 + bonuses.puissancePct / 100)
+    (1 + bonuses.puissancePct / 100) *
+    (1 + talents.puissancePct / 100)
   const cadence =
-    (BASE_STATS.cadence + LEVEL_GROWTH.cadence * steps) * (1 + bonuses.cadencePct / 100)
+    (BASE_STATS.cadence + LEVEL_GROWTH.cadence * steps) *
+    (1 + bonuses.cadencePct / 100) *
+    (1 + talents.cadencePct / 100)
   const furtivite = BASE_STATS.furtivite + LEVEL_GROWTH.furtivite * steps + bonuses.furtivite
   const integrite = Math.round(
-    BASE_STATS.integrite + LEVEL_GROWTH.integrite * steps + bonuses.integrite,
+    (BASE_STATS.integrite + LEVEL_GROWTH.integrite * steps + bonuses.integrite) *
+      (1 + talents.integrityPct / 100),
   )
-  const critPct = Math.min(0.65, CRIT_BASE + bonuses.critPct / 100)
-  const critMult = CRIT_MULT_BASE + bonuses.critDamagePct / 100
+  const critPct = Math.min(0.75, CRIT_BASE + bonuses.critPct / 100 + talents.critPct)
+  const critMult = CRIT_MULT_BASE + bonuses.critDamagePct / 100 + talents.critDamagePct / 100
   const dps = puissance * cadence * (1 + critPct * (critMult - 1))
 
   return {
@@ -102,8 +111,8 @@ export function computeCharacter(level: number, equipment: Equipment): Character
     integrite,
     critPct: round(critPct, 4),
     critMult: round(critMult, 2),
-    telemetryPct: round(bonuses.telemetryPct, 1),
+    telemetryPct: round(bonuses.telemetryPct + talents.telemetryPct, 1),
     dps: round(dps, 1),
-    alertSlow: 1 / (1 + furtivite / 12),
+    alertSlow: 1 / ((1 + furtivite / 12) * (1 + talents.alertSlownessPct / 100)),
   }
 }

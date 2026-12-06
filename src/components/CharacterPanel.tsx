@@ -33,6 +33,7 @@ function StatCell({ icon: Icon, label, value, hint, danger = false }: StatCellPr
 export function CharacterPanel() {
   const snapshot = useGameStore((state) => state.snapshot)
   const character = snapshot.character
+  const talents = snapshot.talents
   const stats = character.stats
   const offline = character.offlineRemaining > 0
   const integrityRatio = character.integrity / Math.max(1, character.maxIntegrity)
@@ -142,11 +143,14 @@ export function CharacterPanel() {
           })}
         </div>
 
-        <p className="mt-3 flex items-center justify-between border-t border-line pt-2.5 text-[11px] uppercase tracking-[0.1em] text-dim">
+        <p className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5 text-[11px] uppercase tracking-[0.08em] text-dim">
           <span>
             crit {Math.round(stats.critPct * 100)} % · ×{stats.critMult.toFixed(2)}
           </span>
-          <span className="tabular-nums">{character.kills} ice détruits</span>
+          <span className="tabular-nums text-phos-dim">
+            {talents.spent} tal. · {talents.points} pt
+          </span>
+          <span className="tabular-nums">{character.kills} ice</span>
         </p>
       </div>
     </section>

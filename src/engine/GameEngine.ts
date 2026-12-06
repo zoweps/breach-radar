@@ -23,6 +23,28 @@ import {
   upgradeCost,
   type UpgradeId,
 } from '../data/upgrades'
+import {
+  TALENTS,
+  ZERO_TALENT_BONUSES,
+  canBuyTalent,
+  computeTalentBonuses,
+  talentPointsSpent,
+  talentResetCost,
+  type TalentBonuses,
+  type TalentId,
+  type TalentPurchaseEvent,
+  type TalentRanks,
+} from '../data/talents'
+import {
+  STORY_EVENTS,
+  STORY_EVENT_CHANCE,
+  STORY_EVENT_INTERVAL,
+  buildEchoScene,
+  buildFinalScene,
+  finalEpilogue,
+  type StoryEffect,
+} from '../data/story'
+import { formatDecimal } from './format'
 
 /** Cadence de simulation de la boucle principale. */
 export const TICK_MS = 50
@@ -139,6 +161,43 @@ export interface LevelUpEvent {
   stats: CharacterStats
 }
 
+export interface TalentsView {
+  points: number
+  spent: number
+  ranks: TalentRanks
+  bonuses: TalentBonuses
+  resetCost: Decimal
+  canReset: boolean
+  canAffordReset: boolean
+  lastPurchase: TalentPurchaseEvent | null
+}
+
+export type StoryModalKind = 'echo' | 'event' | 'final'
+
+export interface StoryChoiceView {
+  id: string
+  label: string
+  detail: string
+}
+
+export interface StoryModalView {
+  serial: number
+  kind: StoryModalKind
+  sourceId: string
+  title: string
+  lines: string[]
+  choices: StoryChoiceView[]
+  trust: number
+  epilogue: string | null
+}
+
+export interface StoryView {
+  modal: StoryModalView | null
+  trust: number
+  choices: string[]
+  malus: { label: string; remaining: number } | null
+}
+
 export interface CharacterView {
   level: number
   xp: number
@@ -199,6 +258,8 @@ export interface EngineSnapshot {
   productionMultiplier: Decimal
   upgradeLevels: Record<UpgradeId, number>
   upgrades: Record<UpgradeId, UpgradeView>
+  talents: TalentsView
+  story: StoryView
   tiles: TileView[]
   lastPulse: PulseResult | null
   lastPurchase: PurchaseEvent | null
@@ -277,6 +338,24 @@ export class GameEngine {
   private lastDrop: DropEvent | null = null
   private lastLevelUp: LevelUpEvent | null = null
   private log: CombatLogEntry[] = []
+
+  // --- Talents --------------------------------------------------------------
+  private talentRanks: TalentRanks = {}
+  private talentBonuses: TalentBonuses = ZERO_TALENT_BONUSES
+  private talentResets = 0
+  private talentSerial = 0
+  private lastTalentPurchase: TalentPurchaseEvent | null = null
+  private killedKinds = new Set<IceKind>()
+
+  // --- Histoire -------------------------------------------------------------
+  private trust = 0
+  private storyChoices: string[] = []
+  private storyQueue: StoryModalView[] = []
+  private storySeen = new Set<string>()
+  private storyTimer = 0
+  private storySerial = 0
+  private finalQueued = false
+  private malus: { label: string; remaining: number; telemetryPct: number } | null = null
 
   constructor(options: EngineOptions = {}) {
     const seed = options.seed ?? Math.floor(Math.random() * 0x7fffffff)
@@ -367,10 +446,13 @@ export class GameEngine {
 
     const allRevealed = this.activeRing > MAX_RING
     const activeRingCount = countByRing.get(this.activeRing)
-    const scanCost = ringRevealCost(
+    const scanCost = this.scanCostForRing(
       Math.min(this.activeRing, MAX_RING),
       activeRingCount?.revealed ?? 0,
     )
+    const talentSpent = talentPointsSpent(this.talentRanks)
+    const talentPoints = Math.max(0, this.level - talentSpent)
+    const resetCost = talentResetCost(this.talentResets)
     const scanAffordable = !allRevealed && this.frontierKeys.size > 0 && this.telemetry.gte(scanCost)
     const xpNeed = levelXpCost(this.level)
     const maxIntegrity = this.stats.integrite
@@ -410,7 +492,7 @@ export class GameEngine {
     return {
       telemetry: this.telemetry,
       lifetimeTelemetry: this.lifetimeTelemetry,
-      perSecond: this.perSecond,
+      perSecond: this.effectivePerSecond,
       revealedTiles,
       revealedNodes: this.revealedNodes,
       totalTiles,
@@ -426,7 +508,7 @@ export class GameEngine {
       scanCooldownRemaining: this.manualTimer,
       scanCooldownDuration: TARGETED_SCAN_COOLDOWN,
       autoRevealCount: AUTO_REVEAL_COUNT,
-      targetedRevealCount: 1 + targetedBonusCount(this.levels.signal),
+      targetedRevealCount: this.targetedRevealCount,
       pulsesSent: this.pulsesSent,
       pulseInterval: this.pulseInterval,
       autoProgress:
@@ -434,6 +516,24 @@ export class GameEngine {
       productionMultiplier: this.multiplier,
       upgradeLevels: { ...this.levels },
       upgrades,
+      talents: {
+        points: talentPoints,
+        spent: talentSpent,
+        ranks: { ...this.talentRanks },
+        bonuses: this.talentBonuses,
+        resetCost,
+        canReset: talentSpent > 0,
+        canAffordReset: this.telemetry.gte(resetCost),
+        lastPurchase: this.lastTalentPurchase,
+      },
+      story: {
+        modal: this.storyQueue[0] ?? null,
+        trust: this.trust,
+        choices: [...this.storyChoices],
+        malus: this.malus
+          ? { label: this.malus.label, remaining: this.malus.remaining }
+          : null,
+      },
       tiles,
       lastPulse: this.lastPulse,
       lastPurchase: this.lastPurchase,
@@ -471,7 +571,7 @@ export class GameEngine {
     const count = this.grid
       .ringCounts()
       .find((entry) => entry.ring === this.activeRing)
-    const cost = ringRevealCost(this.activeRing, count?.revealed ?? 0)
+    const cost = this.scanCostForRing(this.activeRing, count?.revealed ?? 0)
     if (this.telemetry.lt(cost)) return false
 
     this.telemetry = this.telemetry.sub(cost)
@@ -481,7 +581,7 @@ export class GameEngine {
       this.grid,
       this.activeRing,
       key,
-      targetedBonusCount(this.levels.signal),
+      this.targetedRevealCount - 1,
       this.rng,
       this.pulsesSent + 1,
     )
@@ -504,7 +604,8 @@ export class GameEngine {
     if (this.targetKey !== key) this.setTarget(key)
     if (this.probeTimer > 0) return false
 
-    this.probeTimer = PROBE_COOLDOWN
+    this.probeTimer =
+      PROBE_COOLDOWN * Math.max(0.3, 1 - this.talentBonuses.probeCooldownPct / 100)
     this.applyPlayerHit(tile, PROBE_MULTIPLIER, 'probe')
     this.emit()
     return true
@@ -561,6 +662,204 @@ export class GameEngine {
     return true
   }
 
+  /** Achète un rang de talent si un point est disponible et le prérequis rempli. */
+  buyTalent(id: TalentId): boolean {
+    if (!canBuyTalent(this.talentRanks, this.talentPoints, id).ok) return false
+
+    const rank = (this.talentRanks[id] ?? 0) + 1
+    this.talentRanks = { ...this.talentRanks, [id]: rank }
+    this.talentBonuses = computeTalentBonuses(this.talentRanks)
+    this.recomputeCharacter(true)
+    this.recomputeProduction()
+
+    this.talentSerial += 1
+    this.lastTalentPurchase = { serial: this.talentSerial, id, rank }
+    this.pushLog(`TALENT ▸ ${TALENTS[id].name.toUpperCase()} · RANG ${rank}`, 'level')
+    this.emit()
+    return true
+  }
+
+  /** Réinitialise complètement l'arbre contre de la Télémétrie. */
+  resetTalents(): boolean {
+    const spent = talentPointsSpent(this.talentRanks)
+    if (spent <= 0) return false
+
+    const cost = talentResetCost(this.talentResets)
+    if (this.telemetry.lt(cost)) return false
+
+    this.telemetry = this.telemetry.sub(cost)
+    this.talentRanks = {}
+    this.talentBonuses = { ...ZERO_TALENT_BONUSES }
+    this.talentResets += 1
+    this.lastTalentPurchase = null
+    this.recomputeCharacter(true)
+    this.recomputeProduction()
+    this.pushLog(`TALENTS RÉINITIALISÉS ▸ −${formatDecimal(cost)} T`, 'system')
+    this.emit()
+    return true
+  }
+
+  /** Ferme l'encart d'histoire courant (fragment ECHO ou scène finale). */
+  dismissStory(): boolean {
+    if (this.storyQueue.length === 0) return false
+    this.storyQueue = this.storyQueue.slice(1)
+    this.emit()
+    return true
+  }
+
+  /** Applique le choix d'un événement et ferme l'encart. */
+  resolveStoryChoice(choiceId: string): boolean {
+    const modal = this.storyQueue[0]
+    if (!modal || modal.kind !== 'event') return false
+
+    const event = STORY_EVENTS.find((entry) => entry.id === modal.sourceId)
+    const choice = event?.choices.find((entry) => entry.id === choiceId)
+    if (!event || !choice) return false
+
+    this.applyStoryEffect(choice.effect, event.id, choice.id)
+    this.storyQueue = this.storyQueue.slice(1)
+    this.pushLog(`CHOIX ▸ ${choice.label.toUpperCase()}`, 'system')
+    this.emit()
+    return true
+  }
+
+  private get talentPoints(): number {
+    return Math.max(0, this.level - talentPointsSpent(this.talentRanks))
+  }
+
+  private get targetedRevealCount(): number {
+    return 1 + targetedBonusCount(this.levels.signal) + this.talentBonuses.scanBonus
+  }
+
+  /** Débit réel : malus temporaires et écoute passive sous 50 % d'alerte. */
+  private get effectivePerSecond(): Decimal {
+    let factor = 1
+    if (this.malus) factor += this.malus.telemetryPct / 100
+    const lowAlert = this.talentBonuses.lowAlertTelemetryPct
+    if (lowAlert > 0) {
+      const alert = this.targetTile?.ice ? Math.min(1, this.enemyTimer) : 0
+      if (alert < 0.5) factor += lowAlert / 100
+    }
+    return this.perSecond.mul(Math.max(0, factor))
+  }
+
+  private scanCostForRing(ring: number, revealedInRing: number): Decimal {
+    const discount = Math.max(0, 1 - this.talentBonuses.scanCostPct / 100)
+    return ringRevealCost(ring, revealedInRing).mul(discount)
+  }
+
+  private receiveModule(module: ModuleItem): void {
+    const autoEquipped = this.equipment[module.slot] === null
+    if (autoEquipped) {
+      this.equipment = { ...this.equipment, [module.slot]: module }
+    } else {
+      this.inventory = [module, ...this.inventory]
+    }
+    this.dropSerial += 1
+    this.lastDrop = { serial: this.dropSerial, module, autoEquipped }
+    this.pushLog(`${RARITIES[module.rarity].label.toUpperCase()} ▸ ${module.name}`, 'loot')
+  }
+
+  private queueStory(modal: Omit<StoryModalView, 'serial'>): void {
+    this.storySerial += 1
+    this.storyQueue = [...this.storyQueue, { ...modal, serial: this.storySerial }]
+  }
+
+  private queueEchoScene(ring: number): void {
+    const key = `echo-${ring}`
+    if (this.storySeen.has(key)) return
+    this.storySeen.add(key)
+    const scene = buildEchoScene(ring, this.trust)
+    this.queueStory({
+      kind: 'echo',
+      sourceId: key,
+      title: scene.title,
+      lines: scene.lines,
+      choices: [],
+      trust: this.trust,
+      epilogue: null,
+    })
+  }
+
+  private queueFinalScene(): void {
+    if (this.finalQueued) return
+    this.finalQueued = true
+    const scene = buildFinalScene(this.trust, this.storyChoices)
+    this.queueStory({
+      kind: 'final',
+      sourceId: 'final',
+      title: scene.title,
+      lines: scene.lines,
+      choices: [],
+      trust: this.trust,
+      epilogue: finalEpilogue(this.trust),
+    })
+  }
+
+  private maybeTriggerStoryEvent(): void {
+    if (this.storyQueue.length > 0) return
+    if (this.activeRing <= 1) return
+    if (this.rng() > STORY_EVENT_CHANCE) return
+
+    const event = STORY_EVENTS.find((entry) => !this.storySeen.has(entry.id))
+    if (!event) return
+    this.storySeen.add(event.id)
+    this.queueStory({
+      kind: 'event',
+      sourceId: event.id,
+      title: `${event.code} · ${event.title}`,
+      lines: event.lines,
+      choices: event.choices.map((choice) => ({
+        id: choice.id,
+        label: choice.label,
+        detail: choice.detail,
+      })),
+      trust: this.trust,
+      epilogue: null,
+    })
+  }
+
+  private applyStoryEffect(effect: StoryEffect, eventId: string, choiceId: string): void {
+    const ring = Math.max(1, Math.min(MAX_RING, this.activeRing))
+
+    if (effect.telemetry) {
+      const amount = new Decimal(effect.telemetry).mul(ringYieldMultiplier(ring))
+      this.telemetry = this.telemetry.add(amount)
+      this.lifetimeTelemetry = this.lifetimeTelemetry.add(amount)
+      this.pushLog(`INTERCEPTION ▸ +${formatDecimal(amount)} T`, 'loot')
+    }
+
+    if (effect.xp) this.gainXp(Math.round(effect.xp * Math.sqrt(ring)))
+
+    if (effect.alert && this.targetTile) {
+      this.enemyTimer = Math.min(1, this.enemyTimer + effect.alert)
+      this.pushLog('ALERTE ICE ▸ LA CIBLE VOUS A REPÉRÉ', 'enemy')
+    }
+
+    if (effect.module) {
+      const module = generateModule({
+        id: `mod-${++this.moduleSerial}`,
+        level: Math.max(1, ring + 1),
+        ring,
+        boss: false,
+        rng: this.lootRng,
+        forcedRarity: effect.module,
+      })
+      this.receiveModule(module)
+    }
+
+    if (effect.malus) {
+      this.malus = {
+        label: effect.malus.label,
+        remaining: effect.malus.seconds,
+        telemetryPct: effect.malus.telemetryPct,
+      }
+    }
+
+    if (effect.trust) this.trust += effect.trust
+    this.storyChoices.push(`${eventId}:${choiceId}`)
+  }
+
   start(): void {
     if (this.timer !== null) return
     this.lastFrame = now()
@@ -596,11 +895,18 @@ export class GameEngine {
   /** Pas de simulation à delta time explicite. */
   private update(delta: number): void {
     if (delta <= 0) return
+    // Un encart d'histoire met la simulation en pause : le texte se lit.
+    if (this.storyQueue.length > 0) return
 
     this.elapsed += delta
-    const gain = this.perSecond.mul(delta)
+    const gain = this.effectivePerSecond.mul(delta)
     this.telemetry = this.telemetry.add(gain)
     this.lifetimeTelemetry = this.lifetimeTelemetry.add(gain)
+
+    if (this.malus) {
+      this.malus.remaining = Math.max(0, this.malus.remaining - delta)
+      if (this.malus.remaining === 0) this.malus = null
+    }
 
     if (this.manualTimer > 0) {
       this.manualTimer = Math.max(0, this.manualTimer - delta)
@@ -636,6 +942,12 @@ export class GameEngine {
     }
 
     this.tickCombat(delta)
+
+    this.storyTimer += delta
+    if (this.storyTimer >= STORY_EVENT_INTERVAL) {
+      this.storyTimer = 0
+      this.maybeTriggerStoryEvent()
+    }
   }
 
   /** Résolution du combat : tirs automatiques du Terminal puis riposte ICE. */
@@ -659,7 +971,7 @@ export class GameEngine {
 
     const seconds = Math.max(
       0.6,
-      live.ice.alertSeconds * (1 + this.stats.furtivite / 12),
+      live.ice.alertSeconds / Math.max(0.2, this.stats.alertSlow),
     )
     this.enemyTimer += delta / seconds
     if (this.enemyTimer >= 1) {
@@ -674,12 +986,14 @@ export class GameEngine {
 
     const variance = 0.9 + this.combatRng() * 0.2
     const crit = this.combatRng() < this.stats.critPct
-    const amount = Math.max(
-      1,
-      Math.round(
-        this.stats.puissance * variance * (crit ? this.stats.critMult : 1) * multiplier,
-      ),
-    )
+    let scaled =
+      this.stats.puissance * variance * (crit ? this.stats.critMult : 1) * multiplier
+    if (source === 'probe') scaled *= 1 + this.talentBonuses.probeDamagePct / 100
+    if (ice.boss) scaled *= 1 + this.talentBonuses.bossDamagePct / 100
+    if (this.talentBonuses.mimeticPct > 0 && this.killedKinds.has(ice.kind)) {
+      scaled *= 1 + this.talentBonuses.mimeticPct / 100
+    }
+    const amount = Math.max(1, Math.round(scaled))
 
     ice.hp = Math.max(0, ice.hp - amount)
     this.hitSerial += 1
@@ -694,7 +1008,16 @@ export class GameEngine {
     const ice = tile.ice
     if (!ice || ice.hp <= 0) return
 
-    const amount = Math.max(1, Math.round(ice.damage * (0.9 + this.combatRng() * 0.2)))
+    if (this.combatRng() < this.talentBonuses.dodgePct) {
+      this.pushLog(`ESQUIVE ▸ ${ice.name}`, 'player')
+      return
+    }
+
+    const reduction = Math.max(0.2, 1 - this.talentBonuses.enemyDamagePct / 100)
+    const amount = Math.max(
+      1,
+      Math.round(ice.damage * (0.9 + this.combatRng() * 0.2) * reduction),
+    )
     this.integrity = Math.max(0, this.integrity - amount)
     this.regenDelay = REGEN_DELAY
     this.hitSerial += 1
@@ -726,16 +1049,10 @@ export class GameEngine {
       ring: tile.ring,
       boss: ice.boss,
       rng: this.lootRng,
+      luckPct: this.talentBonuses.lootLuckPct,
     })
-    const autoEquipped = this.equipment[module.slot] === null
-    if (autoEquipped) {
-      this.equipment = { ...this.equipment, [module.slot]: module }
-    } else {
-      this.inventory = [module, ...this.inventory]
-    }
-    this.dropSerial += 1
-    this.lastDrop = { serial: this.dropSerial, module, autoEquipped }
-    this.pushLog(`${RARITIES[module.rarity].label.toUpperCase()} ▸ ${module.name}`, 'loot')
+    this.receiveModule(module)
+    this.killedKinds.add(ice.kind)
 
     this.recomputeCharacter(true)
     this.gainXp(ice.xp)
@@ -743,12 +1060,13 @@ export class GameEngine {
     // L'anneau peut se terminer sur cette destruction : on recale le front
     // APRÈS le changement d'anneau, sinon la sonde n'a plus aucune cible.
     this.updateActiveRing()
+    if (ice.boss && tile.ring >= MAX_RING) this.queueFinalScene()
     this.recomputeFrontier()
     this.emit()
   }
 
   private gainXp(amount: number): void {
-    this.xp += amount
+    this.xp += amount * (1 + this.talentBonuses.xpPct / 100)
     let gained = 0
     while (this.xp >= levelXpCost(this.level)) {
       this.xp -= levelXpCost(this.level)
@@ -765,7 +1083,7 @@ export class GameEngine {
       gained,
       stats: this.stats,
     }
-    this.pushLog(`NIVEAU ${this.level} ATTEINT ▸ STATS RENFORCÉES`, 'level')
+    this.pushLog(`NIVEAU ${this.level} ATTEINT ▸ +1 POINT DE TALENT`, 'level')
   }
 
   private setTarget(key: string): void {
@@ -832,12 +1150,17 @@ export class GameEngine {
 
   private updateActiveRing(): void {
     const next = this.computeActiveRing()
-    if (next === this.activeRing) return
+    const previous = this.activeRing
+    if (next === previous) return
     this.activeRing = next
     this.ringClearSerial += 1
     this.lastRingClear = { serial: this.ringClearSerial, ring: next }
     // Filet de sécurité : le front dépend toujours de l'anneau actif.
     this.recomputeFrontier()
+    for (let ring = Math.max(1, previous); ring < next && ring <= MAX_RING; ring++) {
+      this.queueEchoScene(ring)
+    }
+    if (next > MAX_RING) this.queueFinalScene()
   }
 
   private refreshDerived(): void {
@@ -849,7 +1172,7 @@ export class GameEngine {
 
   private recomputeCharacter(heal = false): void {
     const previousMax = this.stats.integrite
-    const next = computeCharacter(this.level, this.equipment)
+    const next = computeCharacter(this.level, this.equipment, this.talentBonuses)
     this.stats = next
     if (heal && next.integrite > previousMax) {
       this.integrity = Math.min(

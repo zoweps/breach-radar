@@ -1,3 +1,4 @@
+import { EventModal } from './components/EventModal'
 import { EventOverlays } from './components/EventOverlays'
 import { RadarCanvas } from './components/RadarCanvas'
 import { SidePanel } from './components/SidePanel'
@@ -16,6 +17,7 @@ export default function App() {
       </main>
 
       <EventOverlays />
+      <EventModal />
     </div>
   )
 }

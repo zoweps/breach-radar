@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { GameEngine, type EngineSnapshot } from '../engine/GameEngine'
 import type { UpgradeId } from '../data/upgrades'
+import type { TalentId } from '../data/talents'
 
 interface GameStoreState {
   snapshot: EngineSnapshot
@@ -9,6 +10,10 @@ interface GameStoreState {
   probeIce: (key: string) => boolean
   equipModule: (id: string) => boolean
   scrapModule: (id: string) => boolean
+  buyTalent: (id: TalentId) => boolean
+  resetTalents: () => boolean
+  resolveStoryChoice: (id: string) => boolean
+  dismissStory: () => boolean
 }
 
 /** Instance unique du moteur, créée hors de React. */
@@ -26,6 +31,10 @@ export const useGameStore = create<GameStoreState>()(() => ({
   probeIce: (key: string) => engine.probeIce(key),
   equipModule: (id: string) => engine.equipModule(id),
   scrapModule: (id: string) => engine.scrapModule(id),
+  buyTalent: (id: TalentId) => engine.buyTalent(id),
+  resetTalents: () => engine.resetTalents(),
+  resolveStoryChoice: (id: string) => engine.resolveStoryChoice(id),
+  dismissStory: () => engine.dismissStory(),
 }))
 
 const unsubscribe = engine.subscribe((snapshot) => {

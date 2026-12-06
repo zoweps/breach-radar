@@ -24,6 +24,10 @@ export interface LootOptions {
   ring: number
   boss: boolean
   rng: () => number
+  /** Chance supplémentaire de rareté, en % (talent Polymorphe). */
+  luckPct?: number
+  /** Rareté imposée par un événement scénarisé. */
+  forcedRarity?: Rarity
 }
 
 /** Poids [commun, rare, épique, légendaire] pour un anneau donné. */
@@ -37,13 +41,22 @@ export function rarityWeights(ring: number): [number, number, number, number] {
   ]
 }
 
-export function rollRarity(ring: number, boss: boolean, rng: () => number): Rarity {
+export function rollRarity(
+  ring: number,
+  boss: boolean,
+  rng: () => number,
+  luckPct = 0,
+): Rarity {
+  const boost = 1 + Math.max(0, luckPct) / 100
   if (boss) {
     // Un Boss lâche toujours au moins de l'Épique.
-    return rng() < 0.35 ? 'legendary' : 'epic'
+    return rng() < Math.min(0.85, 0.35 * boost) ? 'legendary' : 'epic'
   }
 
   const weights = rarityWeights(ring)
+  weights[1] *= boost
+  weights[2] *= boost
+  weights[3] *= boost
   const total = weights[0] + weights[1] + weights[2] + weights[3]
   let roll = rng() * total
   for (let index = 0; index < weights.length; index++) {
@@ -117,7 +130,7 @@ export function modulePower(item: ModuleItem): number {
 
 export function generateModule(options: LootOptions): ModuleItem {
   const { id, level, ring, boss, rng } = options
-  const rarity = rollRarity(ring, boss, rng)
+  const rarity = options.forcedRarity ?? rollRarity(ring, boss, rng, options.luckPct ?? 0)
   const rarityDefinition = RARITIES[rarity]
 
   // Tirage uniforme du slot : n'importe quel ICE peut lâcher n'importe quel module.
