@@ -1,1 +1,314 @@
 @import "tailwindcss";
+
+@theme {
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-void: #030604;
+  --color-panel: #050b07;
+  --color-panel-2: #071009;
+  --color-line: #12261a;
+  --color-line-bright: #1f4029;
+  --color-phos: #6bff8e;
+  --color-phos-dim: #3d9455;
+  --color-phos-faint: #1a3a25;
+  --color-ink: #c9e6cf;
+  --color-mute: #7d9a86;
+  --color-dim: #4b6754;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-void);
+    background-image:
+      linear-gradient(rgba(18, 38, 26, 0.45) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(18, 38, 26, 0.45) 1px, transparent 1px);
+    background-size: 72px 72px;
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Lignes de balayage très légères sur toute l'interface. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(107, 255, 142, 0.035) 0 1px,
+      transparent 1px 3px
+    );
+    opacity: 0.55;
+  }
+
+  ::selection {
+    background: var(--color-phos);
+    color: var(--color-void);
+  }
+
+  button {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .panel {
+    border: 1px solid var(--color-line);
+    background-color: var(--color-panel);
+  }
+
+  .panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--color-line);
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-mute);
+  }
+
+  .term-label {
+    font-size: 9px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--color-dim);
+  }
+
+  .btn {
+    border: 1px solid var(--color-phos-faint);
+    background: transparent;
+    color: var(--color-phos);
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    font-size: 10px;
+    padding: 0.4rem 0.6rem;
+    cursor: pointer;
+    transition:
+      background-color 120ms linear,
+      color 120ms linear,
+      border-color 120ms linear;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--color-phos);
+    border-color: var(--color-phos);
+    color: var(--color-void);
+  }
+
+  .btn:disabled {
+    color: var(--color-dim);
+    border-color: var(--color-line);
+    cursor: not-allowed;
+  }
+
+  .radar-stage {
+    position: relative;
+    background-color: #040a06;
+    background-image:
+      radial-gradient(circle at 50% 50%, rgba(107, 255, 142, 0.045), transparent 65%),
+      linear-gradient(rgba(18, 38, 26, 0.55) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(18, 38, 26, 0.55) 1px, transparent 1px);
+    background-size: auto, 26px 26px, 26px 26px;
+  }
+
+  .radar-crt::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(107, 255, 142, 0.06) 0 1px,
+      transparent 1px 3px
+    );
+    opacity: 0.4;
+    animation: crt-drift 14s linear infinite;
+  }
+
+  .hex {
+    stroke-width: 1;
+    transition:
+      fill 120ms linear,
+      stroke 120ms linear;
+  }
+
+  .hex-locked {
+    fill: #040806;
+    stroke: #0f2118;
+    opacity: 0.62;
+    pointer-events: none;
+  }
+
+  .hex-empty {
+    fill: #06100a;
+    stroke: #1a3322;
+    cursor: pointer;
+  }
+
+  .hex-empty:hover {
+    stroke: var(--color-phos-dim);
+  }
+
+  .hex-node {
+    fill: rgba(107, 255, 142, 0.05);
+    stroke: rgba(107, 255, 142, 0.38);
+    cursor: pointer;
+  }
+
+  .hex-node:hover {
+    fill: rgba(107, 255, 142, 0.12);
+    stroke: var(--color-phos);
+  }
+
+  .hex-frontier {
+    fill: rgba(107, 255, 142, 0.03);
+    stroke: var(--color-phos);
+    stroke-dasharray: 4 3;
+    cursor: crosshair;
+    animation: frontier-pulse 2.4s ease-in-out infinite;
+  }
+
+  .hex-frontier:hover {
+    fill: rgba(107, 255, 142, 0.1);
+  }
+
+  .hex-frontier.hex-frontier-locked {
+    stroke: var(--color-phos-faint);
+    animation: none;
+    cursor: not-allowed;
+  }
+
+  .hex-selected {
+    stroke: #eafff0;
+    stroke-width: 2;
+  }
+
+  .hex-cell-revealed {
+    animation: hex-in 240ms ease-out both;
+  }
+
+  .float-num {
+    fill: var(--color-phos);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    paint-order: stroke;
+    stroke: rgba(3, 6, 4, 0.8);
+    stroke-width: 2px;
+    animation: float-up 1.4s ease-out forwards;
+  }
+
+  .purchase-float {
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--color-phos);
+    pointer-events: none;
+    animation: float-up 1.1s ease-out forwards;
+  }
+
+  .ring-banner {
+    animation: banner-in 2.3s ease-out forwards;
+  }
+
+  .row-flash {
+    animation: row-flash 420ms ease-out;
+  }
+}
+
+@keyframes crt-drift {
+  from {
+    background-position-y: 0;
+  }
+  to {
+    background-position-y: 96px;
+  }
+}
+
+@keyframes hex-in {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes frontier-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-28px);
+  }
+}
+
+@keyframes banner-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  10% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes row-flash {
+  0% {
+    background-color: rgba(107, 255, 142, 0.16);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radar-crt::after,
+  .hex-frontier,
+  .hex-cell-revealed,
+  .float-num,
+  .purchase-float,
+  .ring-banner,
+  .row-flash {
+    animation: none;
+  }
+}

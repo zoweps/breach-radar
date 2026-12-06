@@ -1,0 +1,507 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Crosshair } from 'lucide-react'
+import { NODE_DEFINITIONS, type NodeKind } from '../data/nodes'
+import { ringLabel } from '../data/rings'
+import { axialToPixel, gridPixelBounds, hexPolygonPoints } from '../engine/HexGrid'
+import type { RingView } from '../engine/GameEngine'
+import { formatDecimal } from '../engine/format'
+import { useGameStore } from '../store/useGameStore'
+
+const HEX_SIZE = 26
+const HEX_POINTS = hexPolygonPoints(HEX_SIZE, 1.5)
+
+interface HexCellProps {
+  tileKey: string
+  q: number
+  r: number
+  ring: number
+  revealed: boolean
+  kind: NodeKind | null
+  frontier: boolean
+  affordable: boolean
+  selected: boolean
+  productionLabel: string
+  scanCostLabel: string
+  onSelect: (key: string) => void
+  onScan: (key: string) => void
+}
+
+/**
+ * Cellule mémoïsée : seules les cases dont l'état change sont re-rendues,
+ * ce qui garde le radar fluide malgré la mise à jour 10 Hz du store.
+ */
+const HexCell = memo(function HexCell({
+  tileKey,
+  q,
+  r,
+  ring,
+  revealed,
+  kind,
+  frontier,
+  affordable,
+  selected,
+  productionLabel,
+  scanCostLabel,
+  onSelect,
+  onScan,
+}: HexCellProps) {
+  const { x, y } = axialToPixel({ q, r }, HEX_SIZE)
+
+  let stateClass = 'hex-locked'
+  if (revealed) stateClass = kind ? 'hex-node' : 'hex-empty'
+  else if (frontier) stateClass = 'hex-frontier'
+
+  const classes = ['hex', stateClass]
+  if (selected) classes.push('hex-selected')
+  if (!revealed && frontier && !affordable) classes.push('hex-frontier-locked')
+
+  const title = revealed
+    ? kind
+      ? `${NODE_DEFINITIONS[kind].label} · +${productionLabel} T/s · anneau ${ring}`
+      : `Secteur vide · anneau ${ring}`
+    : frontier
+      ? `Sonde ciblée · ◈ ${scanCostLabel} T`
+      : 'Hors portée de sonde'
+
+  const clickable = revealed || frontier
+  const handleClick = clickable
+    ? () => {
+        if (revealed) onSelect(tileKey)
+        else onScan(tileKey)
+      }
+    : undefined
+
+  return (
+    <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)})`}>
+      <g className={revealed ? 'hex-cell-revealed' : undefined}>
+        <polygon points={HEX_POINTS} className={classes.join(' ')} onClick={handleClick} />
+
+        {/* Décorations transparentes au pointeur : le clic doit toucher l'hexagone entier. */}
+        <g pointerEvents="none">
+          {revealed && kind === 'relay' && (
+            <>
+              <circle r="10" className="fill-none stroke-phos-dim" strokeWidth="1" />
+              <circle r="3.5" className="fill-phos" />
+            </>
+          )}
+
+          {revealed && kind === 'datacore' && (
+            <>
+              <rect
+                x="-8"
+                y="-8"
+                width="16"
+                height="16"
+                transform="rotate(45)"
+                className="fill-none stroke-phos"
+                strokeWidth="1"
+              />
+              <rect
+                x="-3"
+                y="-3"
+                width="6"
+                height="6"
+                transform="rotate(45)"
+                className="fill-phos"
+              />
+            </>
+          )}
+
+          {!revealed && frontier && (
+            <path
+              d="M-4 0 H4 M0 -4 V4"
+              stroke={affordable ? 'rgba(107,255,142,0.8)' : 'rgba(107,255,142,0.3)'}
+              strokeWidth="1"
+            />
+          )}
+
+          {selected && (
+            <circle
+              r={HEX_SIZE * 0.78}
+              className="fill-none stroke-phos"
+              strokeWidth="1"
+              opacity="0.55"
+            />
+          )}
+        </g>
+      </g>
+      <title>{title}</title>
+    </g>
+  )
+})
+
+interface FloatItem {
+  key: string
+  x: number
+  y: number
+  text: string
+}
+
+function RingLadder({ rings, activeRing }: { rings: RingView[]; activeRing: number }) {
+  return (
+    <div className="flex gap-px overflow-x-auto border-b border-line bg-line">
+      {rings
+        .filter((ring) => ring.ring > 0)
+        .map((ring) => {
+          const ratio = ring.total > 0 ? ring.revealed / ring.total : 0
+          const active = ring.ring === activeRing
+          return (
+            <div
+              key={ring.ring}
+              className={`min-w-[44px] flex-1 px-1.5 py-1.5 ${active ? 'bg-panel-2' : 'bg-panel'}`}
+            >
+              <div className="flex flex-col gap-0.5 text-[9px] tracking-[0.1em] sm:flex-row sm:items-baseline sm:justify-between sm:tracking-[0.12em]">
+                <span
+                  className={
+                    active ? 'text-phos' : ring.complete ? 'text-phos-dim' : 'text-dim'
+                  }
+                >
+                  {ringLabel(ring.ring)}
+                </span>
+                <span className="text-dim">
+                  {ring.revealed}/{ring.total}
+                </span>
+              </div>
+              <div className="mt-1 h-[2px] bg-line">
+                <div
+                  className={`h-full ${ring.complete ? 'bg-phos-dim' : 'bg-phos'}`}
+                  style={{ width: `${Math.round(ratio * 100)}%` }}
+                />
+              </div>
+            </div>
+          )
+        })}
+    </div>
+  )
+}
+
+export function RadarCanvas() {
+  const snapshot = useGameStore((state) => state.snapshot)
+  const scanTile = useGameStore((state) => state.scanTile)
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [floats, setFloats] = useState<FloatItem[]>([])
+  const [banner, setBanner] = useState<{ id: number; text: string } | null>(null)
+  const seenPulse = useRef(0)
+  const seenRing = useRef(0)
+
+  const bounds = useMemo(
+    () => gridPixelBounds(snapshot.gridRadius, HEX_SIZE),
+    [snapshot.gridRadius],
+  )
+
+  const selected = useMemo(
+    () => snapshot.tiles.find((tile) => tile.revealed && tile.key === selectedKey) ?? null,
+    [snapshot.tiles, selectedKey],
+  )
+
+  const handleSelect = useCallback((key: string) => setSelectedKey(key), [])
+  const handleScan = useCallback(
+    (key: string) => {
+      scanTile(key)
+    },
+    [scanTile],
+  )
+
+  const padding = HEX_SIZE * 1.2
+  const viewBox = [
+    bounds.minX - padding,
+    bounds.minY - padding,
+    bounds.width + padding * 2,
+    bounds.height + padding * 2,
+  ]
+    .map((value) => value.toFixed(1))
+    .join(' ')
+
+  // Balayage, ondes et réticule restent à l'intérieur de la grille.
+  const sweepRadius = Math.min(bounds.width, bounds.height)
+  const scanCostLabel = formatDecimal(snapshot.scanCost)
+  const cooling = snapshot.scanCooldownRemaining > 0
+  const selectedDefinition =
+    selected && selected.kind ? NODE_DEFINITIONS[selected.kind] : null
+
+  // Nombres flottants : uniquement quand une impulsion révèle des nœuds productifs.
+  useEffect(() => {
+    const pulse = snapshot.lastPulse
+    if (!pulse || pulse.id === seenPulse.current) return
+    seenPulse.current = pulse.id
+
+    const gains = snapshot.tiles.filter(
+      (tile) => pulse.revealed.includes(tile.key) && tile.production.gt(0),
+    )
+    if (gains.length === 0) return
+
+    const items: FloatItem[] = gains.slice(0, 8).map((tile) => {
+      const { x, y } = axialToPixel(tile, HEX_SIZE)
+      return {
+        key: `${pulse.id}-${tile.key}`,
+        x,
+        y: y - HEX_SIZE * 0.3,
+        text: `+${formatDecimal(tile.production)}`,
+      }
+    })
+
+    setFloats((current) => [...current, ...items].slice(-16))
+    const timeout = setTimeout(() => {
+      setFloats((current) =>
+        current.filter((item) => !items.some((added) => added.key === item.key)),
+      )
+    }, 1500)
+    return () => clearTimeout(timeout)
+  }, [snapshot.lastPulse, snapshot.tiles])
+
+  // Bandeau d'objectif quand un anneau est bouclé.
+  useEffect(() => {
+    const event = snapshot.lastRingClear
+    if (!event || event.serial === seenRing.current) return
+    seenRing.current = event.serial
+    setBanner({
+      id: event.serial,
+      text:
+        event.ring > snapshot.maxRing
+          ? 'GRILLE ENTIÈREMENT CARTOGRAPHIÉE'
+          : `ANNEAU ${ringLabel(event.ring)} DÉVERROUILLÉ`,
+    })
+    const timeout = setTimeout(() => setBanner(null), 2400)
+    return () => clearTimeout(timeout)
+  }, [snapshot.lastRingClear, snapshot.maxRing])
+
+  const activeRing = snapshot.rings.find((ring) => ring.ring === snapshot.activeRing)
+  const objectiveText = snapshot.allRevealed
+    ? 'Grille entièrement cartographiée. Les modules noyau restent disponibles.'
+    : `Objectif : cartographier ${ringLabel(snapshot.activeRing)} — ${
+        activeRing?.revealed ?? 0
+      }/${activeRing?.total ?? 0} hex. Sonde ciblée : ◈ ${scanCostLabel} T par clic.`
+
+  return (
+    <section className="panel flex min-h-0 flex-col overflow-hidden">
+      <header className="panel-head">
+        <span>
+          <span className="text-phos">[</span> RADAR <span className="text-phos">/</span> SONDE{' '}
+          <span className="text-phos">]</span>
+        </span>
+        <span className="tabular-nums">
+          {snapshot.allRevealed
+            ? 'GRILLE COMPLÈTE'
+            : `${snapshot.frontierCount} CIBLES · ◈ ${scanCostLabel}`}
+        </span>
+      </header>
+
+      <RingLadder rings={snapshot.rings} activeRing={snapshot.activeRing} />
+
+      <div className="radar-stage radar-crt relative flex min-h-0 items-stretch overflow-hidden max-lg:aspect-[738/660] lg:flex-1">
+        <div className="relative h-full w-full">
+          <svg
+            viewBox={viewBox}
+            className="block h-full w-full"
+            role="img"
+            aria-label="Grille hexagonale tactique organisée en anneaux"
+          >
+            <rect
+              x={bounds.minX - padding}
+              y={bounds.minY - padding}
+              width={bounds.width + padding * 2}
+              height={bounds.height + padding * 2}
+              fill="#040a06"
+              onClick={() => setSelectedKey(null)}
+            />
+
+            {Array.from({ length: snapshot.maxRing }, (_, index) => (
+              <circle
+                key={index}
+                cx="0"
+                cy="0"
+                // Guides d'anneau : calés sur l'espacement vertical des hexagones,
+                // donc toujours contenus dans la grille (pas d'arc coupé au bord).
+                r={HEX_SIZE * (1.5 * (index + 1) + 0.35)}
+                fill="none"
+                stroke="#102319"
+                strokeWidth="1"
+                strokeDasharray="3 7"
+              />
+            ))}
+            <line
+              x1="0"
+              y1={-sweepRadius / 2}
+              x2="0"
+              y2={sweepRadius / 2}
+              stroke="#12261a"
+              strokeWidth="1"
+            />
+            <line
+              x1={-sweepRadius / 2}
+              y1="0"
+              x2={sweepRadius / 2}
+              y2="0"
+              stroke="#12261a"
+              strokeWidth="1"
+            />
+
+            <g className="pointer-events-none">
+              <animateTransform
+                attributeName="transform"
+                type="rotate"
+                from="0 0 0"
+                to="360 0 0"
+                dur="9s"
+                repeatCount="indefinite"
+              />
+              <line
+                x1="0"
+                y1="0"
+                x2="0"
+                y2={-(sweepRadius / 2)}
+                stroke="rgba(107,255,142,0.45)"
+                strokeWidth="1"
+              />
+              <path
+                d={`M 0 0 L 0 ${-(sweepRadius / 2)} A ${sweepRadius / 2} ${
+                  sweepRadius / 2
+                } 0 0 1 ${((sweepRadius / 2) * Math.sin(Math.PI / 9)).toFixed(2)} ${(
+                  -(sweepRadius / 2) * Math.cos(Math.PI / 9)
+                ).toFixed(2)} Z`}
+                fill="rgba(107,255,142,0.05)"
+              />
+            </g>
+
+            {snapshot.tiles.map((tile) => (
+              <HexCell
+                key={tile.key}
+                tileKey={tile.key}
+                q={tile.q}
+                r={tile.r}
+                ring={tile.ring}
+                revealed={tile.revealed}
+                kind={tile.kind}
+                frontier={tile.frontier}
+                affordable={snapshot.scanAffordable}
+                selected={tile.key === selectedKey}
+                productionLabel={
+                  tile.revealed && tile.kind ? formatDecimal(tile.production) : ''
+                }
+                scanCostLabel={scanCostLabel}
+                onSelect={handleSelect}
+                onScan={handleScan}
+              />
+            ))}
+
+            {snapshot.lastPulse && (
+              <g key={snapshot.lastPulse.id} className="pointer-events-none">
+                <circle cx="0" cy="0" r="8" fill="none" stroke="#6bff8e" strokeWidth="2">
+                  <animate
+                    attributeName="r"
+                    from="8"
+                    to={(sweepRadius / 2).toFixed(0)}
+                    dur="1.1s"
+                    fill="freeze"
+                  />
+                  <animate attributeName="opacity" from="0.7" to="0" dur="1.1s" fill="freeze" />
+                </circle>
+                <circle cx="0" cy="0" r="8" fill="none" stroke="#6bff8e" strokeWidth="1">
+                  <animate
+                    attributeName="r"
+                    from="8"
+                    to={(sweepRadius / 2).toFixed(0)}
+                    dur="1.1s"
+                    begin="0.16s"
+                    fill="freeze"
+                  />
+                  <animate
+                    attributeName="opacity"
+                    from="0.4"
+                    to="0"
+                    dur="1.1s"
+                    begin="0.16s"
+                    fill="freeze"
+                  />
+                </circle>
+              </g>
+            )}
+
+            {floats.map((item) => (
+              <text
+                key={item.key}
+                x={item.x.toFixed(1)}
+                y={item.y.toFixed(1)}
+                textAnchor="middle"
+                className="float-num"
+              >
+                {item.text}
+              </text>
+            ))}
+          </svg>
+
+          <div className="pointer-events-none absolute left-3 top-3 space-y-0.5 text-[9px] uppercase tracking-[0.18em] text-dim">
+            <p>
+              <span className="text-phos">●</span> nœud
+            </p>
+            <p>
+              <span className="text-phos">◌</span> front
+            </p>
+          </div>
+
+          <div className="pointer-events-none absolute right-3 top-3 w-28 text-right">
+            <p className="text-[9px] uppercase tracking-[0.18em] text-dim">
+              auto {snapshot.pulseInterval.toFixed(1)}s
+            </p>
+            <div className="mt-1 h-[2px] bg-line">
+              <div
+                className="h-full bg-phos-dim"
+                style={{ width: `${Math.round(snapshot.autoProgress * 100)}%` }}
+              />
+            </div>
+            <p className="mt-1 text-[9px] uppercase tracking-[0.18em] text-dim">
+              {snapshot.allRevealed
+                ? 'terminé'
+                : cooling
+                  ? `recharge ${snapshot.scanCooldownRemaining.toFixed(1)}s`
+                  : 'sonde prête'}
+            </p>
+          </div>
+
+          {banner && (
+            <div
+              key={banner.id}
+              className="ring-banner pointer-events-none absolute left-1/2 top-9 -translate-x-1/2 border border-phos bg-void px-3 py-1 text-[10px] uppercase tracking-[0.22em] text-phos"
+            >
+              {banner.text}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <footer className="flex min-h-[58px] items-center justify-between gap-3 border-t border-line px-3 py-2">
+        {selected && selectedDefinition ? (
+          <>
+            <div className="min-w-0">
+              <p className="text-[9px] uppercase tracking-[0.22em] text-dim">
+                {selectedDefinition.code} · annexe {selected.ring} · {selectedDefinition.label}
+              </p>
+              <p className="truncate text-[11px] text-mute">{selectedDefinition.description}</p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-[13px] tabular-nums text-phos">
+                +{formatDecimal(selected.production)}
+                <span className="ml-1 text-[9px] text-dim">T/S</span>
+              </p>
+              <p className="text-[9px] uppercase tracking-[0.16em] text-dim">
+                rendement ×{formatDecimal(snapshot.rings[selected.ring].yieldMultiplier)}
+              </p>
+            </div>
+          </>
+        ) : selected ? (
+          <div>
+            <p className="text-[9px] uppercase tracking-[0.22em] text-dim">
+              secteur vide · annexe {selected.ring}
+            </p>
+            <p className="text-[11px] text-mute">Aucun nœud exploitable sur cet hexagone.</p>
+          </div>
+        ) : (
+          <div className="flex items-start gap-2">
+            <Crosshair className="mt-0.5 h-3.5 w-3.5 shrink-0 text-phos-dim" strokeWidth={1.6} />
+            <p className="text-[11px] leading-relaxed text-mute">{objectiveText}</p>
+          </div>
+        )}
+      </footer>
+    </section>
+  )
+}
