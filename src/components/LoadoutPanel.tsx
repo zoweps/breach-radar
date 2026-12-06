@@ -6,11 +6,7 @@ import {
   type ModuleItem,
   type Rarity,
 } from '../data/modules'
-import {
-  computeCharacter,
-  type CharacterStats,
-  type Equipment,
-} from '../data/character'
+import { computeCharacter, type CharacterStats, type Equipment } from '../data/character'
 import { useGameStore } from '../store/useGameStore'
 
 const DELTA_ROWS = [
@@ -47,7 +43,7 @@ function compare(current: CharacterStats, candidate: CharacterStats): DeltaRow[]
 function RarityDot({ rarity }: { rarity: Rarity }) {
   return (
     <span
-      className="inline-block h-1.5 w-1.5 shrink-0"
+      className="inline-block h-2 w-2 shrink-0"
       style={{ backgroundColor: RARITIES[rarity].color }}
       aria-hidden="true"
     />
@@ -61,15 +57,14 @@ export function LoadoutPanel() {
   const scrapModule = useGameStore((state) => state.scrapModule)
   const character = snapshot.character
   const inventory = [...character.inventory].sort(
-    (a, b) =>
-      RARITIES[b.rarity].rank - RARITIES[a.rarity].rank || b.power - a.power,
+    (a, b) => RARITIES[b.rarity].rank - RARITIES[a.rarity].rank || b.power - a.power,
   )
 
   return (
-    <section className="panel flex flex-col">
+    <section className="flex flex-1 flex-col">
       <header className="panel-head">
         <span>
-          <span className="text-phos">[</span> MODULES <span className="text-phos">]</span>
+          <span className="text-phos">[</span> INVENTAIRE <span className="text-phos">]</span>
         </span>
         <span className="tabular-nums">
           {inventory.length} en stock · {character.kills} drops
@@ -77,10 +72,16 @@ export function LoadoutPanel() {
       </header>
 
       {inventory.length === 0 ? (
-        <p className="px-3 py-3 text-[10px] leading-relaxed text-dim">
-          Aucun module en stock. Détruisez un pare-feux ICE pour récupérer un module
-          procédural (1 à 4 affixes selon la rareté).
-        </p>
+        <div className="px-3.5 py-3.5">
+          <p className="text-[12px] leading-relaxed text-mute">
+            Aucun module en réserve. Détruisez un pare-feu ICE pour récupérer un module
+            procédural (1 à 4 affixes selon la rareté).
+          </p>
+          <p className="mt-2 text-[10px] leading-relaxed text-dim">
+            Les modules équipés sont visibles dans l'onglet Terminal. Un slot vide
+            s'équipe automatiquement au premier drop.
+          </p>
+        </div>
       ) : (
         <div className="divide-y divide-line">
           {inventory.map((item) => {
@@ -93,40 +94,37 @@ export function LoadoutPanel() {
             return (
               <article
                 key={item.id}
-                className="border-l-2 px-3 py-2"
+                className="border-l-2 px-3.5 py-2.5"
                 style={{ borderLeftColor: color }}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="flex items-center gap-1.5">
                       <RarityDot rarity={item.rarity} />
-                      <span className="truncate text-[10px]" style={{ color }}>
+                      <span className="truncate text-[12px]" style={{ color }}>
                         {item.name}
                       </span>
                     </p>
-                    <p className="mt-0.5 text-[8px] uppercase tracking-[0.14em] text-dim">
+                    <p className="mt-0.5 text-[9px] uppercase tracking-[0.12em] text-mute">
                       {RARITIES[item.rarity].label} · {SLOT_DEFINITIONS[item.slot].label} · niv{' '}
                       {item.level}
                     </p>
                   </div>
-                  <span className="shrink-0 text-[9px] tabular-nums text-dim">
+                  <span className="shrink-0 text-[10px] tabular-nums text-dim">
                     ◈{item.power}
                   </span>
                 </div>
 
-                <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-mute">
+                <p className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10px] text-ink/80">
                   {item.affixes.map((affix) => (
                     <span key={affix.stat}>{formatAffix(affix)}</span>
                   ))}
                 </p>
 
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] tabular-nums">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] tabular-nums">
                   {deltas.length === 0 && <span className="text-dim">≈ équivalent</span>}
                   {deltas.map((row) => (
-                    <span
-                      key={row.key}
-                      className={row.delta > 0 ? 'text-phos' : 'text-danger'}
-                    >
+                    <span key={row.key} className={row.delta > 0 ? 'text-phos' : 'text-danger'}>
                       {row.delta > 0 ? '▲' : '▼'} {row.label}{' '}
                       {row.delta > 0 ? '+' : '−'}
                       {Math.abs(row.delta).toFixed(row.digits)}
@@ -134,7 +132,7 @@ export function LoadoutPanel() {
                   ))}
                 </div>
 
-                <div className="mt-1.5 flex gap-1">
+                <div className="mt-2 flex gap-1">
                   <button
                     type="button"
                     className="btn flex-1"
@@ -142,11 +140,7 @@ export function LoadoutPanel() {
                   >
                     équiper
                   </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => scrapModule(item.id)}
-                  >
+                  <button type="button" className="btn" onClick={() => scrapModule(item.id)}>
                     jeter
                   </button>
                 </div>
@@ -156,7 +150,7 @@ export function LoadoutPanel() {
         </div>
       )}
 
-      <footer className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-1.5 text-[8px] uppercase tracking-[0.12em]">
+      <footer className="mt-auto flex flex-wrap items-center gap-2 border-t border-line px-3.5 py-2 text-[9px] uppercase tracking-[0.1em]">
         {RARITY_ORDER.map((rarity) => (
           <span key={rarity} style={{ color: RARITIES[rarity].color }}>
             ■ {RARITIES[rarity].label}

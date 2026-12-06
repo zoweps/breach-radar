@@ -29,7 +29,7 @@ export function CombatPanel() {
   const hpRatio = target ? target.hp / Math.max(1, target.maxHp) : 0
 
   return (
-    <section className="panel flex flex-col">
+    <section className="flex flex-1 flex-col">
       <header className="panel-head">
         <span>
           <span className="text-phos">[</span> PARE-FEU <span className="text-phos">]</span>
@@ -39,51 +39,55 @@ export function CombatPanel() {
         </span>
       </header>
 
-      <div className="border-b border-line px-3 py-2">
-        <div className="flex items-baseline justify-between text-[8px] uppercase tracking-[0.2em]">
-          <span className="text-dim">intégrité terminal</span>
+      <div className="border-b border-line px-3.5 py-2.5">
+        <div className="flex items-baseline justify-between text-[10px] uppercase tracking-[0.16em]">
+          <span className="text-mute">intégrité terminal</span>
           <span
-            className={`tabular-nums ${integrityRatio < 0.3 ? 'text-danger' : 'text-ink'}`}
+            className={`text-[12px] leading-none tabular-nums ${
+              integrityRatio < 0.3 ? 'text-danger' : 'text-ink'
+            }`}
           >
             {character.integrity} / {character.maxIntegrity}
           </span>
         </div>
-        <div className="mt-1">
+        <div className="mt-1.5">
           <Bar ratio={integrityRatio} tone={integrityRatio < 0.3 ? 'bg-danger' : 'bg-phos'} />
         </div>
       </div>
 
       {target ? (
-        <div className="px-3 py-2">
+        <div className="px-3.5 py-3">
           <div className="flex items-start justify-between gap-2">
-            <p className="min-w-0 flex-1 truncate text-[11px] text-ember">{target.name}</p>
-            <span className="shrink-0 text-[8px] uppercase tracking-[0.14em] text-ember">
+            <p className="min-w-0 flex-1 truncate text-[14px] text-ember">{target.name}</p>
+            <span className="shrink-0 text-[9px] uppercase tracking-[0.12em] text-ember">
               {target.boss ? 'boss' : ICE_DEFINITIONS[target.kind].label} · niv {target.level}
             </span>
           </div>
 
-          <div className="mt-1 flex items-baseline justify-between text-[9px] tabular-nums text-dim">
+          <div className="mt-2 flex items-baseline justify-between text-[10px] tabular-nums text-mute">
             <span>PV</span>
-            <span>
+            <span className="text-[12px] text-ink">
               {target.hp} / {target.maxHp}
             </span>
           </div>
-          <div className="mt-1 h-1.5 bg-line">
+          <div className="mt-1 h-2 bg-line">
             <div
               className="h-full bg-ember transition-[width] duration-150"
               style={{ width: `${Math.round(hpRatio * 100)}%` }}
             />
           </div>
 
-          <div className="mt-2 flex items-baseline justify-between text-[8px] uppercase tracking-[0.16em]">
-            <span className="text-dim">alerte</span>
-            <span className="tabular-nums text-ember">{Math.round(target.alert * 100)} %</span>
+          <div className="mt-2.5 flex items-baseline justify-between text-[10px] uppercase tracking-[0.14em]">
+            <span className="text-mute">alerte</span>
+            <span className="text-[12px] leading-none tabular-nums text-ember">
+              {Math.round(target.alert * 100)} %
+            </span>
           </div>
-          <div className="mt-1">
+          <div className="mt-1.5">
             <Bar ratio={target.alert} tone="bg-ember" />
           </div>
 
-          <div className="mt-2 flex items-baseline justify-between text-[8px] uppercase tracking-[0.12em] text-dim">
+          <div className="mt-2.5 flex items-baseline justify-between text-[9px] uppercase tracking-[0.1em] text-mute">
             <span>
               riposte {target.damage} · +{target.xp} xp
             </span>
@@ -92,7 +96,7 @@ export function CombatPanel() {
 
           <button
             type="button"
-            className="btn mt-2 w-full"
+            className="btn mt-2.5 w-full"
             onClick={() => probeIce(target.key)}
             disabled={!combat.probeReady}
           >
@@ -102,9 +106,9 @@ export function CombatPanel() {
                 ? 'sonde offensive'
                 : `recharge ${combat.probeCooldown.toFixed(1)}s`}
           </button>
-          <div className="mt-1.5 flex items-center gap-2">
-            <span className="text-[8px] uppercase tracking-[0.14em] text-dim">tir auto</span>
-            <div className="h-[2px] flex-1 bg-line">
+          <div className="mt-2 flex items-center gap-2">
+            <span className="text-[9px] uppercase tracking-[0.12em] text-mute">tir auto</span>
+            <div className="h-[3px] flex-1 bg-line">
               <div
                 className="h-full bg-phos-dim"
                 style={{ width: `${Math.round(combat.playerProgress * 100)}%` }}
@@ -113,8 +117,8 @@ export function CombatPanel() {
           </div>
         </div>
       ) : (
-        <div className="px-3 py-2">
-          <p className="text-[10px] leading-relaxed text-mute">
+        <div className="px-3.5 py-3">
+          <p className="text-[12px] leading-relaxed text-mute">
             {offline
               ? 'Reboot du terminal en cours. La sonde reprendra automatiquement.'
               : combat.blocked > 0
@@ -124,9 +128,9 @@ export function CombatPanel() {
         </div>
       )}
 
-      <div className="mt-auto border-t border-line px-3 py-2">
-        <p className="term-label mb-1">journal</p>
-        <ul className="max-h-[88px] space-y-px overflow-y-auto pr-1 text-[9px] leading-snug">
+      <div className="mt-3 border-t border-line px-3.5 py-2.5">
+        <p className="term-label mb-1.5">journal</p>
+        <ul className="max-h-[150px] space-y-0.5 overflow-y-auto pr-1 text-[10px] leading-snug">
           {combat.log.map((entry) => (
             <li key={entry.serial} className={`truncate ${LOG_TONE[entry.kind]}`}>
               <span className="text-dim">›</span> {entry.text}

@@ -12,24 +12,24 @@ interface StatCellProps {
 
 function StatCell({ icon: Icon, label, value, hint, danger = false }: StatCellProps) {
   return (
-    <div className="bg-panel px-2 py-1.5">
-      <p className="flex items-center gap-1 text-[8px] uppercase tracking-[0.18em] text-dim">
-        <Icon className="h-2.5 w-2.5" strokeWidth={1.8} />
+    <div className="bg-panel px-2.5 py-2">
+      <p className="flex items-center gap-1 text-[10px] uppercase tracking-[0.14em] text-mute">
+        <Icon className="h-3 w-3" strokeWidth={1.8} />
         {label}
       </p>
       <p
-        className={`mt-0.5 text-[13px] leading-none tabular-nums ${
+        className={`mt-1 text-[18px] leading-none tabular-nums ${
           danger ? 'text-danger' : 'text-ink'
         }`}
       >
         {value}
       </p>
-      <p className="mt-0.5 truncate text-[8px] uppercase tracking-[0.12em] text-dim">{hint}</p>
+      <p className="mt-1 truncate text-[9px] uppercase tracking-[0.1em] text-dim">{hint}</p>
     </div>
   )
 }
 
-/** Fiche permanente du Terminal : niveau, XP, statistiques et 3 slots. */
+/** Fiche du Terminal : niveau, XP, statistiques et 3 slots. */
 export function CharacterPanel() {
   const snapshot = useGameStore((state) => state.snapshot)
   const character = snapshot.character
@@ -38,7 +38,7 @@ export function CharacterPanel() {
   const integrityRatio = character.integrity / Math.max(1, character.maxIntegrity)
 
   return (
-    <section className="panel flex flex-col">
+    <section className="flex flex-1 flex-col">
       <header className="panel-head">
         <span>
           <span className="text-phos">[</span> TERMINAL <span className="text-phos">]</span>
@@ -48,23 +48,23 @@ export function CharacterPanel() {
         </span>
       </header>
 
-      <div className="px-3 py-2.5">
+      <div className="flex flex-1 flex-col px-3.5 py-3">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-[10px] tracking-[0.16em] text-phos">
+          <span className="text-[13px] tracking-[0.14em] text-phos">
             NIV {String(character.level).padStart(2, '0')}
           </span>
-          <span className="text-[9px] tabular-nums text-dim">
+          <span className="text-[11px] tabular-nums text-mute">
             {Math.floor(character.xp)} / {character.xpNeed} XP
           </span>
         </div>
-        <div className="mt-1 h-[3px] bg-line">
+        <div className="mt-1.5 h-[4px] bg-line">
           <div
             className="h-full bg-phos transition-[width] duration-200"
             style={{ width: `${Math.round(character.xpProgress * 100)}%` }}
           />
         </div>
 
-        <div className="mt-2.5 grid grid-cols-2 gap-px bg-line">
+        <div className="mt-3 grid grid-cols-2 gap-px bg-line">
           <StatCell
             icon={Zap}
             label="Puissance"
@@ -92,7 +92,7 @@ export function CharacterPanel() {
           />
         </div>
 
-        <div className="mt-2.5 space-y-1">
+        <div className="mt-3 space-y-1">
           {MODULE_SLOTS.map((slot) => {
             const definition = SLOT_DEFINITIONS[slot]
             const item = character.equipment[slot]
@@ -101,37 +101,37 @@ export function CharacterPanel() {
             return (
               <div
                 key={slot}
-                className="flex items-center gap-1.5 border-l-2 bg-panel-2 px-2 py-1"
+                className="flex items-center gap-2 border-l-2 bg-panel-2 px-2.5 py-1.5"
                 style={{ borderLeftColor: color ?? 'var(--color-line)' }}
               >
                 <Icon
-                  className="h-3 w-3 shrink-0"
+                  className="h-3.5 w-3.5 shrink-0"
                   strokeWidth={1.8}
-                  style={{ color: color ?? '#4b6754' }}
+                  style={{ color: color ?? '#7c9887' }}
                 />
-                <span className="w-[52px] shrink-0 text-[8px] uppercase tracking-[0.16em] text-dim">
-                  {definition.short}
+                <span className="w-[82px] shrink-0 text-[9px] uppercase tracking-[0.06em] text-mute">
+                  {definition.label}
                 </span>
                 {item ? (
                   <>
                     <span
-                      className="min-w-0 flex-1 truncate text-[9px]"
+                      className="min-w-0 flex-1 truncate text-[11px]"
                       style={{ color }}
                       title={item.affixes.map(formatAffix).join(' · ')}
                     >
                       {item.name}
                     </span>
-                    <span className="shrink-0 text-[8px] tabular-nums text-dim">◈{item.power}</span>
+                    <span className="shrink-0 text-[9px] tabular-nums text-dim">◈{item.power}</span>
                   </>
                 ) : (
-                  <span className="flex-1 text-[9px] text-dim">— slot vide —</span>
+                  <span className="flex-1 text-[11px] text-dim">— slot vide —</span>
                 )}
               </div>
             )
           })}
         </div>
 
-        <p className="mt-2 flex items-center justify-between text-[8px] uppercase tracking-[0.14em] text-dim">
+        <p className="mt-auto flex items-center justify-between border-t border-line pt-2 text-[9px] uppercase tracking-[0.12em] text-dim">
           <span>
             crit {Math.round(stats.critPct * 100)} % · ×{stats.critMult.toFixed(2)}
           </span>

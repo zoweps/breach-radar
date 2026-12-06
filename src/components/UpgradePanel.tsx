@@ -32,7 +32,7 @@ export function UpgradePanel() {
   const multiplier = productionMultiplier(snapshot.upgradeLevels.bandwidth)
 
   return (
-    <aside className="panel flex flex-col">
+    <section className="flex flex-1 flex-col">
       <header className="panel-head">
         <span>
           <span className="text-phos">[</span> MODULES NOYAU <span className="text-phos">]</span>
@@ -41,16 +41,16 @@ export function UpgradePanel() {
       </header>
 
       <div className="grid grid-cols-2 gap-px border-b border-line bg-line">
-        <div className="bg-panel px-3 py-2">
+        <div className="bg-panel px-3.5 py-2.5">
           <p className="term-label">Débit</p>
-          <p className="mt-1 text-[13px] tabular-nums text-phos">
+          <p className="mt-1 text-[15px] tabular-nums text-phos">
             {formatDecimal(snapshot.perSecond)}
-            <span className="ml-1 text-[9px] text-dim">T/S</span>
+            <span className="ml-1 text-[10px] text-dim">T/S</span>
           </p>
         </div>
-        <div className="bg-panel px-3 py-2">
+        <div className="bg-panel px-3.5 py-2.5">
           <p className="term-label">Multiplicateur</p>
-          <p className="mt-1 text-[13px] tabular-nums text-ink">
+          <p className="mt-1 text-[15px] tabular-nums text-ink">
             ×{formatDecimal(multiplier)}
           </p>
         </div>
@@ -67,20 +67,20 @@ export function UpgradePanel() {
           return (
             <div
               key={id}
-              className={`relative px-3 py-3 ${purchase?.id === id ? 'row-flash' : ''}`}
+              className={`relative px-3.5 py-3 ${purchase?.id === id ? 'row-flash' : ''}`}
             >
               <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-[11px] tracking-[0.18em] text-ink">
+                <h3 className="text-[12px] tracking-[0.14em] text-ink">
                   <span className="text-phos-dim">[0{index + 1}]</span>{' '}
                   {definition.name.toUpperCase()}
                 </h3>
-                <span className="shrink-0 text-[9px] tracking-[0.14em] text-dim">
+                <span className="shrink-0 text-[10px] tracking-[0.1em] text-mute">
                   NIV {state.level}
                   {state.maxed ? ' · MAX' : `/${definition.maxLevel}`}
                 </span>
               </div>
 
-              <p className="mt-1 text-[10px] leading-snug text-mute">{definition.description}</p>
+              <p className="mt-1 text-[11px] leading-snug text-mute">{definition.description}</p>
 
               <div className="mt-1.5 flex items-baseline justify-between gap-2 text-[10px]">
                 <span className="tabular-nums text-phos-dim">
@@ -100,7 +100,7 @@ export function UpgradePanel() {
                 )}
               </div>
 
-              <div className="mt-1.5 h-[2px] bg-line">
+              <div className="mt-1.5 h-[3px] bg-line">
                 <div
                   className="h-full bg-phos-dim"
                   style={{ width: `${Math.round(progress * 100)}%` }}
@@ -130,10 +130,10 @@ export function UpgradePanel() {
         })}
       </div>
 
-      <footer className="mt-auto border-t border-line px-3 py-2 text-[10px] leading-relaxed text-dim">
+      <footer className="mt-auto border-t border-line px-3.5 py-2.5 text-[10px] leading-relaxed text-dim">
         Auto : {snapshot.autoRevealCount} hex / cycle · Ciblée :{' '}
         {snapshot.targetedRevealCount} hex / clic.
       </footer>
-    </aside>
+    </section>
   )
 }

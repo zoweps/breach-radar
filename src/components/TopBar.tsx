@@ -13,17 +13,23 @@ interface ReadoutProps {
 
 function Readout({ label, value, unit, highlight = false, danger = false }: ReadoutProps) {
   return (
-    <div className="min-w-0 bg-panel px-3 py-2">
-      <p className="term-label truncate">{label}</p>
-      <p className="mt-1 flex items-baseline gap-1.5 tabular-nums">
+    <div className="min-w-0 bg-panel px-3 py-1">
+      <p className="truncate text-[10px] uppercase leading-tight tracking-[0.12em] text-mute">
+        {label}
+      </p>
+      <p className="mt-0.5 flex items-baseline gap-1 tabular-nums">
         <span
-          className={`truncate text-[15px] leading-none ${
+          className={`min-w-0 truncate text-[15px] leading-none sm:text-[17px] ${
             danger ? 'text-danger' : highlight ? 'text-phos' : 'text-ink'
           }`}
         >
           {value}
         </span>
-        {unit && <span className="text-[9px] tracking-[0.18em] text-dim">{unit}</span>}
+        {unit && (
+          <span className="shrink-0 whitespace-nowrap text-[10px] tracking-[0.1em] text-dim">
+            {unit}
+          </span>
+        )}
       </p>
     </div>
   )
@@ -38,19 +44,18 @@ export function TopBar() {
     snapshot.totalTiles > 0
       ? Math.floor((snapshot.revealedTiles / snapshot.totalTiles) * 100)
       : 0
-  const integrityRatio = character.integrity / Math.max(1, character.maxIntegrity)
   const inCombat = snapshot.combat.target !== null
   const iceAlive = active?.iceAlive ?? 0
 
   return (
     <header className="panel shrink-0">
-      <div className="panel-head">
+      <div className="panel-head py-1.5">
         <div className="flex items-center gap-2">
-          <Radar className="h-3.5 w-3.5 text-phos" strokeWidth={1.6} />
-          <span className="text-[11px] font-semibold tracking-[0.3em] text-phos">
+          <Radar className="h-4 w-4 text-phos" strokeWidth={1.6} />
+          <span className="text-[12px] font-semibold tracking-[0.26em] text-phos">
             BREACH // RADAR
           </span>
-          <span className="text-dim">v0.2</span>
+          <span className="text-[10px] text-dim">v0.3</span>
         </div>
         <div className="flex items-center gap-2">
           <span
@@ -59,25 +64,23 @@ export function TopBar() {
             }`}
             aria-hidden="true"
           />
-          <span>
-            {inCombat ? 'CONFLIT ICE' : online ? 'SONDE ACTIVE' : 'SIGNAL FAIBLE'}
-          </span>
+          <span>{inCombat ? 'CONFLIT ICE' : online ? 'SONDE ACTIVE' : 'SIGNAL FAIBLE'}</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-3 gap-px bg-line xl:grid-cols-6">
         <Readout label="Télémétrie" value={formatDecimal(snapshot.telemetry)} unit="T" highlight />
         <Readout label="Débit" value={formatDecimal(snapshot.perSecond)} unit="T/S" />
         <Readout
           label="Niveau"
           value={`NIV ${String(character.level).padStart(2, '0')}`}
-          unit={`${Math.floor(character.xpProgress * 100)}% XP`}
+          unit={`${Math.floor(character.xpProgress * 100)}%`}
         />
         <Readout
           label="Intégrité"
           value={`${character.integrity}/${character.maxIntegrity}`}
           unit="PV"
-          danger={integrityRatio < 0.3}
+          danger={character.integrity / Math.max(1, character.maxIntegrity) < 0.3}
         />
         <Readout
           label="Cartographie"

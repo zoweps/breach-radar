@@ -11,9 +11,9 @@
   --color-phos: #6bff8e;
   --color-phos-dim: #3d9455;
   --color-phos-faint: #1a3a25;
-  --color-ink: #c9e6cf;
-  --color-mute: #7d9a86;
-  --color-dim: #4b6754;
+  --color-ink: #dcf3e1;
+  --color-mute: #a3c0ac;
+  --color-dim: #7c9887;
   /* Accent d'alerte : réservé aux pare-feux, ripostes et pertes de stats. */
   --color-ember: #ff9a6b;
   --color-danger: #ff6b6b;
@@ -62,6 +62,24 @@
   button {
     font: inherit;
   }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-bright) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line-bright);
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
 }
 
 @layer components {
@@ -76,19 +94,23 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 0.5rem 0.75rem;
+    padding: 0.6rem 0.8rem;
     border-bottom: 1px solid var(--color-line);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--color-mute);
+  }
+
+  .term-label {
     font-size: 10px;
     letter-spacing: 0.18em;
     text-transform: uppercase;
     color: var(--color-mute);
   }
 
-  .term-label {
-    font-size: 9px;
-    letter-spacing: 0.24em;
-    text-transform: uppercase;
-    color: var(--color-dim);
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   .btn {
@@ -96,9 +118,9 @@
     background: transparent;
     color: var(--color-phos);
     text-transform: uppercase;
-    letter-spacing: 0.16em;
-    font-size: 10px;
-    padding: 0.4rem 0.6rem;
+    letter-spacing: 0.14em;
+    font-size: 11px;
+    padding: 0.5rem 0.7rem;
     cursor: pointer;
     transition:
       background-color 120ms linear,

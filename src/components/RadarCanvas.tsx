@@ -223,7 +223,7 @@ function RingLadder({ rings, activeRing }: { rings: RingView[]; activeRing: numb
               key={ring.ring}
               className={`min-w-0 px-1 py-1.5 sm:px-1.5 ${active ? 'bg-panel-2' : 'bg-panel'}`}
             >
-              <div className="flex flex-col gap-0.5 text-[9px] tracking-[0.1em] sm:flex-row sm:items-baseline sm:justify-between sm:tracking-[0.12em]">
+              <div className="flex flex-col gap-0.5 text-[10px] tracking-[0.06em] sm:flex-row sm:items-baseline sm:justify-between sm:tracking-[0.08em]">
                 <span
                   className={
                     active ? 'text-phos' : ring.complete ? 'text-phos-dim' : 'text-dim'
@@ -238,7 +238,7 @@ function RingLadder({ rings, activeRing }: { rings: RingView[]; activeRing: numb
                   )}
                 </span>
               </div>
-              <div className="mt-1 h-[2px] bg-line">
+              <div className="mt-1 h-[3px] bg-line">
                 <div
                   className={`h-full ${ring.iceAlive > 0 ? 'bg-ember' : ring.complete ? 'bg-phos-dim' : 'bg-phos'}`}
                   style={{ width: `${Math.round(ratio * 100)}%` }}
@@ -280,7 +280,7 @@ export function RadarCanvas() {
     [scanTile],
   )
 
-  const padding = HEX_SIZE * 1.2
+  const padding = HEX_SIZE * 0.85
   const viewBox = [
     bounds.minX - padding,
     bounds.minY - padding,
@@ -402,8 +402,8 @@ export function RadarCanvas() {
         }.`
 
   return (
-    <section className="panel flex min-h-0 flex-col overflow-hidden">
-      <header className="panel-head">
+    <section className="panel flex min-h-0 flex-[1.55] flex-col overflow-hidden lg:h-full lg:flex-none">
+      <header className="panel-head py-1.5">
         <span>
           <span className="text-phos">[</span> RADAR <span className="text-phos">/</span> SONDE{' '}
           <span className="text-phos">]</span>
@@ -419,7 +419,7 @@ export function RadarCanvas() {
 
       <RingLadder rings={snapshot.rings} activeRing={snapshot.activeRing} />
 
-      <div className="radar-stage radar-crt relative flex min-h-0 items-stretch overflow-hidden max-lg:aspect-[738/660] lg:flex-1">
+      <div className="radar-stage radar-crt relative flex min-h-0 flex-1 items-stretch overflow-hidden">
         <div className="relative h-full w-full">
           <svg
             viewBox={viewBox}
@@ -593,7 +593,7 @@ export function RadarCanvas() {
             ))}
           </svg>
 
-          <div className="pointer-events-none absolute left-3 top-3 space-y-0.5 text-[9px] uppercase tracking-[0.18em] text-dim">
+          <div className="pointer-events-none absolute left-3 top-3 space-y-1 text-[10px] uppercase tracking-[0.14em] text-mute">
             <p>
               <span className="text-phos">●</span> nœud
             </p>
@@ -605,17 +605,17 @@ export function RadarCanvas() {
             </p>
           </div>
 
-          <div className="pointer-events-none absolute right-3 top-3 w-28 text-right">
-            <p className="text-[9px] uppercase tracking-[0.18em] text-dim">
+          <div className="pointer-events-none absolute right-3 top-3 w-32 text-right">
+            <p className="text-[10px] uppercase tracking-[0.14em] text-mute">
               auto {snapshot.pulseInterval.toFixed(1)}s
             </p>
-            <div className="mt-1 h-[2px] bg-line">
+            <div className="mt-1 h-[3px] bg-line">
               <div
                 className="h-full bg-phos-dim"
                 style={{ width: `${Math.round(snapshot.autoProgress * 100)}%` }}
               />
             </div>
-            <p className="mt-1 text-[9px] uppercase tracking-[0.18em] text-dim">
+            <p className="mt-1 text-[10px] uppercase tracking-[0.14em] text-mute">
               {snapshot.allRevealed
                 ? 'terminé'
                 : cooling
@@ -627,7 +627,7 @@ export function RadarCanvas() {
           {banner && (
             <div
               key={banner.id}
-              className="ring-banner pointer-events-none absolute left-1/2 top-9 -translate-x-1/2 border border-phos bg-void px-3 py-1 text-[10px] uppercase tracking-[0.22em] text-phos"
+              className="ring-banner pointer-events-none absolute left-1/2 top-10 -translate-x-1/2 border border-phos bg-void px-3 py-1 text-[11px] uppercase tracking-[0.2em] text-phos"
             >
               {banner.text}
             </div>
@@ -635,24 +635,24 @@ export function RadarCanvas() {
         </div>
       </div>
 
-      <footer className="flex min-h-[58px] items-center justify-between gap-3 border-t border-line px-3 py-2">
+      <footer className="flex min-h-[46px] items-center justify-between gap-3 border-t border-line px-3.5 py-1.5">
         {focusIce ? (
           <>
             <div className="min-w-0">
-              <p className="text-[9px] uppercase tracking-[0.22em] text-dim">
+              <p className="text-[10px] uppercase tracking-[0.18em] text-mute">
                 {focusIce.code} · annexe {focusRing} ·{' '}
                 {focusIce.boss ? 'noyau de secteur' : ICE_DEFINITIONS[focusIce.kind].label}
               </p>
-              <p className="truncate text-[11px] text-ember">
+              <p className="truncate text-[13px] text-ember">
                 {focusIce.name} · NIV {focusIce.level}
               </p>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-[13px] tabular-nums text-ember">
+              <p className="text-[16px] tabular-nums text-ember">
                 {focusIce.hp}
-                <span className="text-[9px] text-dim"> / {focusIce.maxHp} PV</span>
+                <span className="text-[10px] text-dim"> / {focusIce.maxHp} PV</span>
               </p>
-              <p className="text-[9px] uppercase tracking-[0.16em] text-dim">
+              <p className="text-[10px] uppercase tracking-[0.12em] text-mute">
                 ◈ {focusIce.xp} XP · riposte {focusIce.damage}
               </p>
             </div>
@@ -660,32 +660,32 @@ export function RadarCanvas() {
         ) : selected && selectedDefinition ? (
           <>
             <div className="min-w-0">
-              <p className="text-[9px] uppercase tracking-[0.22em] text-dim">
+              <p className="text-[10px] uppercase tracking-[0.18em] text-mute">
                 {selectedDefinition.code} · annexe {selected.ring} · {selectedDefinition.label}
               </p>
-              <p className="truncate text-[11px] text-mute">{selectedDefinition.description}</p>
+              <p className="truncate text-[12px] text-mute">{selectedDefinition.description}</p>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-[13px] tabular-nums text-phos">
+              <p className="text-[16px] tabular-nums text-phos">
                 +{formatDecimal(selected.production)}
-                <span className="ml-1 text-[9px] text-dim">T/S</span>
+                <span className="ml-1 text-[10px] text-dim">T/S</span>
               </p>
-              <p className="text-[9px] uppercase tracking-[0.16em] text-dim">
+              <p className="text-[10px] uppercase tracking-[0.12em] text-mute">
                 rendement ×{formatDecimal(snapshot.rings[selected.ring].yieldMultiplier)}
               </p>
             </div>
           </>
         ) : selected ? (
           <div>
-            <p className="text-[9px] uppercase tracking-[0.22em] text-dim">
+            <p className="text-[10px] uppercase tracking-[0.18em] text-mute">
               secteur vide · annexe {selected.ring}
             </p>
-            <p className="text-[11px] text-mute">Aucun nœud exploitable sur cet hexagone.</p>
+            <p className="text-[12px] text-mute">Aucun nœud exploitable sur cet hexagone.</p>
           </div>
         ) : (
           <div className="flex items-start gap-2">
-            <Crosshair className="mt-0.5 h-3.5 w-3.5 shrink-0 text-phos-dim" strokeWidth={1.6} />
-            <p className="text-[11px] leading-relaxed text-mute">{objectiveText}</p>
+            <Crosshair className="mt-0.5 h-4 w-4 shrink-0 text-phos-dim" strokeWidth={1.6} />
+            <p className="text-[12px] leading-relaxed text-mute">{objectiveText}</p>
           </div>
         )}
       </footer>
