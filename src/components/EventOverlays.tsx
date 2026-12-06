@@ -45,19 +45,19 @@ export function EventOverlays() {
           style={{ borderColor: RARITIES[drop.module.rarity].color }}
         >
           <p
-            className="text-[8px] uppercase tracking-[0.3em]"
+            className="text-[10px] uppercase tracking-[0.24em]"
             style={{ color: RARITIES[drop.module.rarity].color }}
           >
             {RARITIES[drop.module.rarity].label} ·{' '}
             {drop.autoEquipped ? 'module équipé' : 'module récupéré'}
           </p>
           <p
-            className="mt-0.5 text-[13px] leading-tight"
+            className="mt-0.5 text-[15px] leading-tight"
             style={{ color: RARITIES[drop.module.rarity].color }}
           >
             {drop.module.name}
           </p>
-          <p className="mt-0.5 text-[9px] tracking-[0.06em] text-mute">
+          <p className="mt-0.5 text-[11px] tracking-[0.06em] text-mute">
             {drop.module.affixes.map(formatAffix).join(' · ')}
           </p>
         </div>
@@ -68,9 +68,9 @@ export function EventOverlays() {
           key={`level-${levelUp.serial}`}
           className="levelup-card border border-phos bg-void/95 px-6 py-2 text-center"
         >
-          <p className="text-[8px] uppercase tracking-[0.3em] text-dim">niveau supérieur</p>
+          <p className="text-[10px] uppercase tracking-[0.24em] text-dim">niveau supérieur</p>
           <p className="text-[22px] leading-tight text-phos">NIV {levelUp.level}</p>
-          <p className="text-[8px] uppercase tracking-[0.16em] text-mute">
+          <p className="text-[10px] uppercase tracking-[0.14em] text-mute">
             {levelUp.gained > 1 ? `+${levelUp.gained} niveaux` : 'stats renforcées'} · pui{' '}
             {levelUp.stats.puissance.toFixed(0)} · int {levelUp.stats.integrite}
           </p>

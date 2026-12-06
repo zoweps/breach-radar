@@ -40,10 +40,10 @@ export function CombatPanel() {
       </header>
 
       <div className="border-b border-line px-3.5 py-2.5">
-        <div className="flex items-baseline justify-between text-[10px] uppercase tracking-[0.16em]">
+        <div className="flex items-baseline justify-between text-[11px] uppercase tracking-[0.14em]">
           <span className="text-mute">intégrité terminal</span>
           <span
-            className={`text-[12px] leading-none tabular-nums ${
+            className={`text-[13px] leading-none tabular-nums ${
               integrityRatio < 0.3 ? 'text-danger' : 'text-ink'
             }`}
           >
@@ -58,15 +58,15 @@ export function CombatPanel() {
       {target ? (
         <div className="px-3.5 py-3">
           <div className="flex items-start justify-between gap-2">
-            <p className="min-w-0 flex-1 truncate text-[14px] text-ember">{target.name}</p>
-            <span className="shrink-0 text-[9px] uppercase tracking-[0.12em] text-ember">
+            <p className="min-w-0 flex-1 truncate text-[15px] text-ember">{target.name}</p>
+            <span className="shrink-0 text-[11px] uppercase tracking-[0.1em] text-ember">
               {target.boss ? 'boss' : ICE_DEFINITIONS[target.kind].label} · niv {target.level}
             </span>
           </div>
 
-          <div className="mt-2 flex items-baseline justify-between text-[10px] tabular-nums text-mute">
+          <div className="mt-2 flex items-baseline justify-between text-[11px] tabular-nums text-mute">
             <span>PV</span>
-            <span className="text-[12px] text-ink">
+            <span className="text-[13px] text-ink">
               {target.hp} / {target.maxHp}
             </span>
           </div>
@@ -77,9 +77,9 @@ export function CombatPanel() {
             />
           </div>
 
-          <div className="mt-2.5 flex items-baseline justify-between text-[10px] uppercase tracking-[0.14em]">
+          <div className="mt-2.5 flex items-baseline justify-between text-[11px] uppercase tracking-[0.12em]">
             <span className="text-mute">alerte</span>
-            <span className="text-[12px] leading-none tabular-nums text-ember">
+            <span className="text-[13px] leading-none tabular-nums text-ember">
               {Math.round(target.alert * 100)} %
             </span>
           </div>
@@ -87,7 +87,7 @@ export function CombatPanel() {
             <Bar ratio={target.alert} tone="bg-ember" />
           </div>
 
-          <div className="mt-2.5 flex items-baseline justify-between text-[9px] uppercase tracking-[0.1em] text-mute">
+          <div className="mt-2.5 flex items-baseline justify-between text-[11px] uppercase tracking-[0.08em] text-mute">
             <span>
               riposte {target.damage} · +{target.xp} xp
             </span>
@@ -107,7 +107,7 @@ export function CombatPanel() {
                 : `recharge ${combat.probeCooldown.toFixed(1)}s`}
           </button>
           <div className="mt-2 flex items-center gap-2">
-            <span className="text-[9px] uppercase tracking-[0.12em] text-mute">tir auto</span>
+            <span className="text-[11px] uppercase tracking-[0.1em] text-mute">tir auto</span>
             <div className="h-[3px] flex-1 bg-line">
               <div
                 className="h-full bg-phos-dim"
@@ -118,7 +118,7 @@ export function CombatPanel() {
         </div>
       ) : (
         <div className="px-3.5 py-3">
-          <p className="text-[12px] leading-relaxed text-mute">
+          <p className="text-[13px] leading-relaxed text-mute">
             {offline
               ? 'Reboot du terminal en cours. La sonde reprendra automatiquement.'
               : combat.blocked > 0
@@ -128,9 +128,9 @@ export function CombatPanel() {
         </div>
       )}
 
-      <div className="mt-3 border-t border-line px-3.5 py-2.5">
+      <div className="mt-3 flex flex-1 flex-col border-t border-line px-3.5 py-2.5">
         <p className="term-label mb-1.5">journal</p>
-        <ul className="max-h-[150px] space-y-0.5 overflow-y-auto pr-1 text-[10px] leading-snug">
+        <ul className="min-h-[80px] flex-1 space-y-1 overflow-y-auto pr-1 text-[11px] leading-snug">
           {combat.log.map((entry) => (
             <li key={entry.serial} className={`truncate ${LOG_TONE[entry.kind]}`}>
               <span className="text-dim">›</span> {entry.text}

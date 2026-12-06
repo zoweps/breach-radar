@@ -14,7 +14,7 @@ interface ReadoutProps {
 function Readout({ label, value, unit, highlight = false, danger = false }: ReadoutProps) {
   return (
     <div className="min-w-0 bg-panel px-3 py-1">
-      <p className="truncate text-[10px] uppercase leading-tight tracking-[0.12em] text-mute">
+      <p className="truncate text-[11px] uppercase leading-tight tracking-[0.12em] text-mute">
         {label}
       </p>
       <p className="mt-0.5 flex items-baseline gap-1 tabular-nums">
@@ -26,7 +26,7 @@ function Readout({ label, value, unit, highlight = false, danger = false }: Read
           {value}
         </span>
         {unit && (
-          <span className="shrink-0 whitespace-nowrap text-[10px] tracking-[0.1em] text-dim">
+          <span className="shrink-0 whitespace-nowrap text-[11px] tracking-[0.1em] text-dim">
             {unit}
           </span>
         )}
@@ -55,7 +55,7 @@ export function TopBar() {
           <span className="text-[12px] font-semibold tracking-[0.26em] text-phos">
             BREACH // RADAR
           </span>
-          <span className="text-[10px] text-dim">v0.3</span>
+          <span className="text-[11px] text-dim">v0.3</span>
         </div>
         <div className="flex items-center gap-2">
           <span

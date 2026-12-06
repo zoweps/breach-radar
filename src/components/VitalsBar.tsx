@@ -19,10 +19,10 @@ export function VitalsBar() {
         <div className="flex items-baseline justify-between gap-2">
           <span className="term-label min-w-0 truncate">Intégrité</span>
           <span
-            className={`shrink-0 whitespace-nowrap text-[12px] leading-none tabular-nums ${low ? 'text-danger' : 'text-ink'}`}
+            className={`shrink-0 whitespace-nowrap text-[13px] leading-none tabular-nums ${low ? 'text-danger' : 'text-ink'}`}
           >
             {character.integrity}
-            <span className="whitespace-nowrap text-[10px] text-dim"> / {character.maxIntegrity}</span>
+            <span className="whitespace-nowrap text-[11px] text-dim"> / {character.maxIntegrity}</span>
           </span>
         </div>
         <div className="mt-1 h-[4px] bg-line">
@@ -38,7 +38,7 @@ export function VitalsBar() {
           <span className="term-label truncate">
             {target ? `Alerte · ${target.name}` : 'Alerte ICE'}
           </span>
-          <span className="shrink-0 text-[12px] leading-none tabular-nums text-ember">
+          <span className="shrink-0 text-[13px] leading-none tabular-nums text-ember">
             {offline ? `REBOOT ${character.offlineRemaining.toFixed(1)}s` : target ? `${Math.round(alert * 100)} %` : '—'}
           </span>
         </div>

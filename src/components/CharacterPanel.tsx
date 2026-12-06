@@ -12,19 +12,19 @@ interface StatCellProps {
 
 function StatCell({ icon: Icon, label, value, hint, danger = false }: StatCellProps) {
   return (
-    <div className="bg-panel px-2.5 py-2">
-      <p className="flex items-center gap-1 text-[10px] uppercase tracking-[0.14em] text-mute">
-        <Icon className="h-3 w-3" strokeWidth={1.8} />
+    <div className="bg-panel px-3 py-2.5">
+      <p className="flex items-center gap-1 text-[11px] uppercase tracking-[0.12em] text-mute">
+        <Icon className="h-3.5 w-3.5" strokeWidth={1.8} />
         {label}
       </p>
       <p
-        className={`mt-1 text-[18px] leading-none tabular-nums ${
+        className={`mt-1.5 text-[18px] leading-none tabular-nums ${
           danger ? 'text-danger' : 'text-ink'
         }`}
       >
         {value}
       </p>
-      <p className="mt-1 truncate text-[9px] uppercase tracking-[0.1em] text-dim">{hint}</p>
+      <p className="mt-1 truncate text-[11px] uppercase tracking-[0.08em] text-dim">{hint}</p>
     </div>
   )
 }
@@ -50,10 +50,10 @@ export function CharacterPanel() {
 
       <div className="flex flex-1 flex-col px-3.5 py-3">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-[13px] tracking-[0.14em] text-phos">
+          <span className="text-[14px] tracking-[0.14em] text-phos">
             NIV {String(character.level).padStart(2, '0')}
           </span>
-          <span className="text-[11px] tabular-nums text-mute">
+          <span className="text-[12px] tabular-nums text-mute">
             {Math.floor(character.xp)} / {character.xpNeed} XP
           </span>
         </div>
@@ -92,7 +92,7 @@ export function CharacterPanel() {
           />
         </div>
 
-        <div className="mt-3 space-y-1">
+        <div className="mt-3 flex flex-1 flex-col gap-1">
           {MODULE_SLOTS.map((slot) => {
             const definition = SLOT_DEFINITIONS[slot]
             const item = character.equipment[slot]
@@ -101,37 +101,48 @@ export function CharacterPanel() {
             return (
               <div
                 key={slot}
-                className="flex items-center gap-2 border-l-2 bg-panel-2 px-2.5 py-1.5"
+                className="flex min-h-[56px] flex-1 items-center gap-2.5 border-l-2 bg-panel-2 px-3 py-2"
                 style={{ borderLeftColor: color ?? 'var(--color-line)' }}
               >
                 <Icon
-                  className="h-3.5 w-3.5 shrink-0"
+                  className="h-4 w-4 shrink-0"
                   strokeWidth={1.8}
                   style={{ color: color ?? '#7c9887' }}
                 />
-                <span className="w-[82px] shrink-0 text-[9px] uppercase tracking-[0.06em] text-mute">
-                  {definition.label}
-                </span>
-                {item ? (
-                  <>
-                    <span
-                      className="min-w-0 flex-1 truncate text-[11px]"
-                      style={{ color }}
-                      title={item.affixes.map(formatAffix).join(' · ')}
-                    >
-                      {item.name}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="w-[96px] shrink-0 text-[11px] uppercase tracking-[0.06em] text-mute">
+                      {definition.label}
                     </span>
-                    <span className="shrink-0 text-[9px] tabular-nums text-dim">◈{item.power}</span>
-                  </>
-                ) : (
-                  <span className="flex-1 text-[11px] text-dim">— slot vide —</span>
-                )}
+                    {item ? (
+                      <span
+                        className="min-w-0 flex-1 truncate text-[12px]"
+                        style={{ color }}
+                        title={item.affixes.map(formatAffix).join(' · ')}
+                      >
+                        {item.name}
+                      </span>
+                    ) : (
+                      <span className="flex-1 text-[12px] text-dim">— slot vide —</span>
+                    )}
+                    {item && (
+                      <span className="shrink-0 text-[11px] tabular-nums text-dim">
+                        ◈{item.power}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] leading-tight text-dim">
+                    {item
+                      ? item.affixes.map(formatAffix).join(' · ')
+                      : 'aucun module installé'}
+                  </p>
+                </div>
               </div>
             )
           })}
         </div>
 
-        <p className="mt-auto flex items-center justify-between border-t border-line pt-2 text-[9px] uppercase tracking-[0.12em] text-dim">
+        <p className="mt-3 flex items-center justify-between border-t border-line pt-2.5 text-[11px] uppercase tracking-[0.1em] text-dim">
           <span>
             crit {Math.round(stats.critPct * 100)} % · ×{stats.critMult.toFixed(2)}
           </span>

@@ -11,6 +11,53 @@ import { useGameStore } from '../store/useGameStore'
 const HEX_SIZE = 26
 const HEX_POINTS = hexPolygonPoints(HEX_SIZE, 1.5)
 const EMBER = '#ff9a6b'
+const ZOOM_PADDING = HEX_SIZE * 0.6
+
+type ViewBox = [number, number, number, number]
+
+const easeInOutCubic = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+
+/**
+ * Anime le cadrage du radar : quand une nouvelle zone est révélée, le viewBox
+ * glisse vers son nouveau cadrage au lieu de sauter d'un coup.
+ */
+function useSmoothViewBox(target: ViewBox): ViewBox {
+  const key = target.map((value) => value.toFixed(1)).join(':')
+  const [box, setBox] = useState<ViewBox>(target)
+  const current = useRef<ViewBox>(target)
+  const targetRef = useRef<ViewBox>(target)
+  targetRef.current = target
+
+  useEffect(() => {
+    const to = targetRef.current
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      current.current = to
+      setBox(to)
+      return
+    }
+    const from = current.current
+    const start = performance.now()
+    let frame = 0
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / 650)
+      const eased = easeInOutCubic(t)
+      const next: ViewBox = [
+        from[0] + (to[0] - from[0]) * eased,
+        from[1] + (to[1] - from[1]) * eased,
+        from[2] + (to[2] - from[2]) * eased,
+        from[3] + (to[3] - from[3]) * eased,
+      ]
+      current.current = next
+      setBox(next)
+      if (t < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [key])
+
+  return box
+}
 
 interface HexCellProps {
   tileKey: string
@@ -221,9 +268,9 @@ function RingLadder({ rings, activeRing }: { rings: RingView[]; activeRing: numb
           return (
             <div
               key={ring.ring}
-              className={`min-w-0 px-1 py-1.5 sm:px-1.5 ${active ? 'bg-panel-2' : 'bg-panel'}`}
+              className={`min-w-0 px-0.5 py-1.5 sm:px-1.5 ${active ? 'bg-panel-2' : 'bg-panel'}`}
             >
-              <div className="flex flex-col gap-0.5 text-[10px] tracking-[0.06em] sm:flex-row sm:items-baseline sm:justify-between sm:tracking-[0.08em]">
+              <div className="flex flex-col gap-0.5 text-[11px] tracking-[0.02em] sm:flex-row sm:items-baseline sm:justify-between sm:tracking-[0.08em]">
                 <span
                   className={
                     active ? 'text-phos' : ring.complete ? 'text-phos-dim' : 'text-dim'
@@ -262,10 +309,21 @@ export function RadarCanvas() {
   const seenHit = useRef(0)
   const seenRing = useRef(0)
 
-  const bounds = useMemo(
+  const gridBounds = useMemo(
     () => gridPixelBounds(snapshot.gridRadius, HEX_SIZE),
     [snapshot.gridRadius],
   )
+
+  // Cadrage : la zone révélée plus un anneau de marge, jamais la grille entière.
+  const zoomRing = useMemo(() => {
+    let revealed = 0
+    for (const tile of snapshot.tiles) {
+      if (tile.revealed && tile.ring > revealed) revealed = tile.ring
+    }
+    return Math.min(snapshot.gridRadius, Math.max(2, revealed + 1))
+  }, [snapshot.tiles, snapshot.gridRadius])
+
+  const zoomBounds = useMemo(() => gridPixelBounds(zoomRing, HEX_SIZE), [zoomRing])
 
   const selected = useMemo(
     () => snapshot.tiles.find((tile) => tile.revealed && tile.key === selectedKey) ?? null,
@@ -280,18 +338,21 @@ export function RadarCanvas() {
     [scanTile],
   )
 
-  const padding = HEX_SIZE * 0.85
-  const viewBox = [
-    bounds.minX - padding,
-    bounds.minY - padding,
-    bounds.width + padding * 2,
-    bounds.height + padding * 2,
-  ]
+  const viewBoxTarget = useMemo<ViewBox>(
+    () => [
+      zoomBounds.minX - ZOOM_PADDING,
+      zoomBounds.minY - ZOOM_PADDING,
+      zoomBounds.width + ZOOM_PADDING * 2,
+      zoomBounds.height + ZOOM_PADDING * 2,
+    ],
+    [zoomBounds],
+  )
+  const viewBox = useSmoothViewBox(viewBoxTarget)
     .map((value) => value.toFixed(1))
     .join(' ')
 
   // Balayage, ondes et réticule restent à l'intérieur de la grille.
-  const sweepRadius = Math.min(bounds.width, bounds.height)
+  const sweepRadius = Math.min(gridBounds.width, gridBounds.height)
   const scanCostLabel = formatDecimal(snapshot.scanCost)
   const cooling = snapshot.scanCooldownRemaining > 0
   const selectedDefinition =
@@ -428,10 +489,10 @@ export function RadarCanvas() {
             aria-label="Grille hexagonale tactique organisée en anneaux"
           >
             <rect
-              x={bounds.minX - padding}
-              y={bounds.minY - padding}
-              width={bounds.width + padding * 2}
-              height={bounds.height + padding * 2}
+              x={gridBounds.minX - ZOOM_PADDING}
+              y={gridBounds.minY - ZOOM_PADDING}
+              width={gridBounds.width + ZOOM_PADDING * 2}
+              height={gridBounds.height + ZOOM_PADDING * 2}
               fill="#040a06"
               onClick={() => setSelectedKey(null)}
             />
@@ -593,7 +654,7 @@ export function RadarCanvas() {
             ))}
           </svg>
 
-          <div className="pointer-events-none absolute left-3 top-3 space-y-1 text-[10px] uppercase tracking-[0.14em] text-mute">
+          <div className="pointer-events-none absolute left-3 top-3 space-y-1 text-[12px] uppercase tracking-[0.14em] text-mute">
             <p>
               <span className="text-phos">●</span> nœud
             </p>
@@ -606,7 +667,7 @@ export function RadarCanvas() {
           </div>
 
           <div className="pointer-events-none absolute right-3 top-3 w-32 text-right">
-            <p className="text-[10px] uppercase tracking-[0.14em] text-mute">
+            <p className="text-[11px] uppercase tracking-[0.14em] text-mute">
               auto {snapshot.pulseInterval.toFixed(1)}s
             </p>
             <div className="mt-1 h-[3px] bg-line">
@@ -615,7 +676,7 @@ export function RadarCanvas() {
                 style={{ width: `${Math.round(snapshot.autoProgress * 100)}%` }}
               />
             </div>
-            <p className="mt-1 text-[10px] uppercase tracking-[0.14em] text-mute">
+            <p className="mt-1 text-[11px] uppercase tracking-[0.14em] text-mute">
               {snapshot.allRevealed
                 ? 'terminé'
                 : cooling
@@ -627,7 +688,7 @@ export function RadarCanvas() {
           {banner && (
             <div
               key={banner.id}
-              className="ring-banner pointer-events-none absolute left-1/2 top-10 -translate-x-1/2 border border-phos bg-void px-3 py-1 text-[11px] uppercase tracking-[0.2em] text-phos"
+              className="ring-banner pointer-events-none absolute left-1/2 top-10 -translate-x-1/2 border border-phos bg-void px-3 py-1 text-[12px] uppercase tracking-[0.2em] text-phos"
             >
               {banner.text}
             </div>
@@ -639,20 +700,20 @@ export function RadarCanvas() {
         {focusIce ? (
           <>
             <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-[0.18em] text-mute">
+              <p className="text-[12px] uppercase tracking-[0.16em] text-mute">
                 {focusIce.code} · annexe {focusRing} ·{' '}
                 {focusIce.boss ? 'noyau de secteur' : ICE_DEFINITIONS[focusIce.kind].label}
               </p>
-              <p className="truncate text-[13px] text-ember">
+              <p className="truncate text-[14px] text-ember">
                 {focusIce.name} · NIV {focusIce.level}
               </p>
             </div>
             <div className="shrink-0 text-right">
               <p className="text-[16px] tabular-nums text-ember">
                 {focusIce.hp}
-                <span className="text-[10px] text-dim"> / {focusIce.maxHp} PV</span>
+                <span className="text-[11px] text-dim"> / {focusIce.maxHp} PV</span>
               </p>
-              <p className="text-[10px] uppercase tracking-[0.12em] text-mute">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-mute">
                 ◈ {focusIce.xp} XP · riposte {focusIce.damage}
               </p>
             </div>
@@ -660,32 +721,32 @@ export function RadarCanvas() {
         ) : selected && selectedDefinition ? (
           <>
             <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-[0.18em] text-mute">
+              <p className="text-[12px] uppercase tracking-[0.16em] text-mute">
                 {selectedDefinition.code} · annexe {selected.ring} · {selectedDefinition.label}
               </p>
-              <p className="truncate text-[12px] text-mute">{selectedDefinition.description}</p>
+              <p className="truncate text-[13px] text-mute">{selectedDefinition.description}</p>
             </div>
             <div className="shrink-0 text-right">
               <p className="text-[16px] tabular-nums text-phos">
                 +{formatDecimal(selected.production)}
                 <span className="ml-1 text-[10px] text-dim">T/S</span>
               </p>
-              <p className="text-[10px] uppercase tracking-[0.12em] text-mute">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-mute">
                 rendement ×{formatDecimal(snapshot.rings[selected.ring].yieldMultiplier)}
               </p>
             </div>
           </>
         ) : selected ? (
           <div>
-            <p className="text-[10px] uppercase tracking-[0.18em] text-mute">
+            <p className="text-[12px] uppercase tracking-[0.16em] text-mute">
               secteur vide · annexe {selected.ring}
             </p>
-            <p className="text-[12px] text-mute">Aucun nœud exploitable sur cet hexagone.</p>
+            <p className="text-[13px] text-mute">Aucun nœud exploitable sur cet hexagone.</p>
           </div>
         ) : (
           <div className="flex items-start gap-2">
             <Crosshair className="mt-0.5 h-4 w-4 shrink-0 text-phos-dim" strokeWidth={1.6} />
-            <p className="text-[12px] leading-relaxed text-mute">{objectiveText}</p>
+            <p className="text-[13px] leading-relaxed text-mute">{objectiveText}</p>
           </div>
         )}
       </footer>

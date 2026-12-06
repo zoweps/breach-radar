@@ -61,7 +61,7 @@ function TabButton({ definition, index, active, badge, onSelect }: TabButtonProp
           ? `${definition.label} · bientôt`
           : `${definition.label} · raccourci ${index + 1}`
       }
-      className={`relative flex flex-col items-center justify-center gap-1 px-0.5 py-2 text-[9px] uppercase leading-none tracking-[0.02em] transition-colors sm:text-[10px] ${
+      className={`relative flex flex-col items-center justify-center gap-1 px-0 py-2 text-[11px] uppercase leading-none tracking-[0.02em] transition-colors sm:text-[12px] ${
         active
           ? 'bg-phos/10 text-phos'
           : disabled
@@ -75,12 +75,12 @@ function TabButton({ definition, index, active, badge, onSelect }: TabButtonProp
       <Icon className="h-[18px] w-[18px]" strokeWidth={1.7} />
       <span className="max-w-full truncate">{definition.label}</span>
       {disabled && (
-        <span className="text-[8px] normal-case leading-none tracking-[0.04em] text-dim">
+        <span className="text-[10px] normal-case leading-none tracking-[0.04em] text-dim">
           bientôt
         </span>
       )}
       {badge > 0 && (
-        <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-ember px-1 text-[9px] font-semibold leading-none text-void">
+        <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-ember px-1 text-[10px] font-semibold leading-none text-void">
           {badge > 9 ? '9+' : badge}
         </span>
       )}

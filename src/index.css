@@ -96,14 +96,14 @@
     gap: 0.5rem;
     padding: 0.6rem 0.8rem;
     border-bottom: 1px solid var(--color-line);
-    font-size: 11px;
+    font-size: 12px;
     letter-spacing: 0.16em;
     text-transform: uppercase;
     color: var(--color-mute);
   }
 
   .term-label {
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.18em;
     text-transform: uppercase;
     color: var(--color-mute);
@@ -119,8 +119,8 @@
     color: var(--color-phos);
     text-transform: uppercase;
     letter-spacing: 0.14em;
-    font-size: 11px;
-    padding: 0.5rem 0.7rem;
+    font-size: 12px;
+    padding: 0.55rem 0.75rem;
     cursor: pointer;
     transition:
       background-color 120ms linear,
@@ -240,7 +240,7 @@
     position: absolute;
     right: 0.75rem;
     top: 0.5rem;
-    font-size: 10px;
+    font-size: 12px;
     letter-spacing: 0.1em;
     color: var(--color-phos);
     pointer-events: none;

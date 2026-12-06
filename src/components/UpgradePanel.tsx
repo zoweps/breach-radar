@@ -43,20 +43,20 @@ export function UpgradePanel() {
       <div className="grid grid-cols-2 gap-px border-b border-line bg-line">
         <div className="bg-panel px-3.5 py-2.5">
           <p className="term-label">Débit</p>
-          <p className="mt-1 text-[15px] tabular-nums text-phos">
+          <p className="mt-1 text-[16px] tabular-nums text-phos">
             {formatDecimal(snapshot.perSecond)}
-            <span className="ml-1 text-[10px] text-dim">T/S</span>
+            <span className="ml-1 text-[11px] text-dim">T/S</span>
           </p>
         </div>
         <div className="bg-panel px-3.5 py-2.5">
           <p className="term-label">Multiplicateur</p>
-          <p className="mt-1 text-[15px] tabular-nums text-ink">
+          <p className="mt-1 text-[16px] tabular-nums text-ink">
             ×{formatDecimal(multiplier)}
           </p>
         </div>
       </div>
 
-      <div className="divide-y divide-line">
+      <div className="flex flex-1 flex-col divide-y divide-line">
         {UPGRADE_ORDER.map((id, index) => {
           const definition = UPGRADES[id]
           const state = snapshot.upgrades[id]
@@ -67,22 +67,24 @@ export function UpgradePanel() {
           return (
             <div
               key={id}
-              className={`relative px-3.5 py-3 ${purchase?.id === id ? 'row-flash' : ''}`}
+              className={`relative flex flex-1 flex-col justify-center px-3.5 py-3.5 ${
+                purchase?.id === id ? 'row-flash' : ''
+              }`}
             >
               <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-[12px] tracking-[0.14em] text-ink">
+                <h3 className="text-[13px] tracking-[0.14em] text-ink">
                   <span className="text-phos-dim">[0{index + 1}]</span>{' '}
                   {definition.name.toUpperCase()}
                 </h3>
-                <span className="shrink-0 text-[10px] tracking-[0.1em] text-mute">
+                <span className="shrink-0 text-[11px] tracking-[0.1em] text-mute">
                   NIV {state.level}
                   {state.maxed ? ' · MAX' : `/${definition.maxLevel}`}
                 </span>
               </div>
 
-              <p className="mt-1 text-[11px] leading-snug text-mute">{definition.description}</p>
+              <p className="mt-2 text-[13px] leading-snug text-mute">{definition.description}</p>
 
-              <div className="mt-1.5 flex items-baseline justify-between gap-2 text-[10px]">
+              <div className="mt-2 flex items-baseline justify-between gap-2 text-[11px]">
                 <span className="tabular-nums text-phos-dim">
                   {definition.effectLabel(state.level)}
                   {!state.maxed && (
@@ -100,7 +102,7 @@ export function UpgradePanel() {
                 )}
               </div>
 
-              <div className="mt-1.5 h-[3px] bg-line">
+              <div className="mt-2 h-[4px] bg-line">
                 <div
                   className="h-full bg-phos-dim"
                   style={{ width: `${Math.round(progress * 100)}%` }}
@@ -111,7 +113,7 @@ export function UpgradePanel() {
                 type="button"
                 onClick={() => buyUpgrade(id)}
                 disabled={!state.canAfford || state.maxed}
-                className="btn mt-2 w-full"
+                className="btn mt-3 w-full py-2.5"
               >
                 {state.maxed
                   ? 'niveau max'
@@ -130,7 +132,7 @@ export function UpgradePanel() {
         })}
       </div>
 
-      <footer className="mt-auto border-t border-line px-3.5 py-2.5 text-[10px] leading-relaxed text-dim">
+      <footer className="mt-auto border-t border-line px-3.5 py-2 text-[12px] leading-relaxed text-dim">
         Auto : {snapshot.autoRevealCount} hex / cycle · Ciblée :{' '}
         {snapshot.targetedRevealCount} hex / clic.
       </footer>

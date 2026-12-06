@@ -72,12 +72,12 @@ export function LoadoutPanel() {
       </header>
 
       {inventory.length === 0 ? (
-        <div className="px-3.5 py-3.5">
-          <p className="text-[12px] leading-relaxed text-mute">
+        <div className="flex flex-1 flex-col justify-center px-4 py-6">
+          <p className="text-[13px] leading-relaxed text-mute">
             Aucun module en réserve. Détruisez un pare-feu ICE pour récupérer un module
             procédural (1 à 4 affixes selon la rareté).
           </p>
-          <p className="mt-2 text-[10px] leading-relaxed text-dim">
+          <p className="mt-2 text-[12px] leading-relaxed text-dim">
             Les modules équipés sont visibles dans l'onglet Terminal. Un slot vide
             s'équipe automatiquement au premier drop.
           </p>
@@ -94,34 +94,34 @@ export function LoadoutPanel() {
             return (
               <article
                 key={item.id}
-                className="border-l-2 px-3.5 py-2.5"
+                className="border-l-2 px-3.5 py-3"
                 style={{ borderLeftColor: color }}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="flex items-center gap-1.5">
                       <RarityDot rarity={item.rarity} />
-                      <span className="truncate text-[12px]" style={{ color }}>
+                      <span className="truncate text-[13px]" style={{ color }}>
                         {item.name}
                       </span>
                     </p>
-                    <p className="mt-0.5 text-[9px] uppercase tracking-[0.12em] text-mute">
+                    <p className="mt-0.5 text-[11px] uppercase tracking-[0.1em] text-mute">
                       {RARITIES[item.rarity].label} · {SLOT_DEFINITIONS[item.slot].label} · niv{' '}
                       {item.level}
                     </p>
                   </div>
-                  <span className="shrink-0 text-[10px] tabular-nums text-dim">
+                  <span className="shrink-0 text-[11px] tabular-nums text-dim">
                     ◈{item.power}
                   </span>
                 </div>
 
-                <p className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10px] text-ink/80">
+                <p className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] text-ink/80">
                   {item.affixes.map((affix) => (
                     <span key={affix.stat}>{formatAffix(affix)}</span>
                   ))}
                 </p>
 
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] tabular-nums">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] tabular-nums">
                   {deltas.length === 0 && <span className="text-dim">≈ équivalent</span>}
                   {deltas.map((row) => (
                     <span key={row.key} className={row.delta > 0 ? 'text-phos' : 'text-danger'}>
@@ -150,7 +150,7 @@ export function LoadoutPanel() {
         </div>
       )}
 
-      <footer className="mt-auto flex flex-wrap items-center gap-2 border-t border-line px-3.5 py-2 text-[9px] uppercase tracking-[0.1em]">
+      <footer className="mt-auto flex flex-wrap items-center gap-2 border-t border-line px-3.5 py-2.5 text-[11px] uppercase tracking-[0.1em]">
         {RARITY_ORDER.map((rarity) => (
           <span key={rarity} style={{ color: RARITIES[rarity].color }}>
             ■ {RARITIES[rarity].label}
