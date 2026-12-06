@@ -32,12 +32,12 @@ export function UpgradePanel() {
   const multiplier = productionMultiplier(snapshot.upgradeLevels.bandwidth)
 
   return (
-    <aside className="panel flex max-h-full min-h-0 flex-col overflow-y-auto lg:self-start">
+    <aside className="panel flex flex-col">
       <header className="panel-head">
         <span>
           <span className="text-phos">[</span> MODULES NOYAU <span className="text-phos">]</span>
         </span>
-        <span>PHASE 01</span>
+        <span>RÉSEAU</span>
       </header>
 
       <div className="grid grid-cols-2 gap-px border-b border-line bg-line">

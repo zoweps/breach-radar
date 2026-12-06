@@ -14,6 +14,9 @@
   --color-ink: #c9e6cf;
   --color-mute: #7d9a86;
   --color-dim: #4b6754;
+  /* Accent d'alerte : réservé aux pare-feux, ripostes et pertes de stats. */
+  --color-ember: #ff9a6b;
+  --color-danger: #ff6b6b;
 }
 
 @layer base {
@@ -229,6 +232,51 @@
   .row-flash {
     animation: row-flash 420ms ease-out;
   }
+
+  .hex-ice {
+    fill: rgba(255, 154, 107, 0.07);
+    stroke: rgba(255, 154, 107, 0.5);
+    cursor: crosshair;
+  }
+
+  .hex-ice:hover {
+    fill: rgba(255, 154, 107, 0.16);
+    stroke: var(--color-ember);
+  }
+
+  .hex-ice-boss {
+    fill: rgba(255, 154, 107, 0.13);
+    stroke: var(--color-ember);
+    stroke-width: 1.4;
+  }
+
+  .hex-targeted {
+    stroke: var(--color-ember);
+    stroke-width: 1.6;
+    stroke-dasharray: 5 3;
+    animation: target-pulse 1.6s ease-in-out infinite;
+  }
+
+  .float-crit {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .float-enemy {
+    fill: var(--color-ember);
+  }
+
+  .shot-line {
+    animation: shot-fire 300ms ease-out forwards;
+  }
+
+  .drop-banner {
+    animation: drop-in 3.2s ease-out forwards;
+  }
+
+  .levelup-card {
+    animation: level-up-in 2.6s ease-out forwards;
+  }
 }
 
 @keyframes crt-drift {
@@ -301,6 +349,61 @@
   }
 }
 
+@keyframes target-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes shot-fire {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes drop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  8% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes level-up-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  10% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .radar-crt::after,
   .hex-frontier,
@@ -308,7 +411,11 @@
   .float-num,
   .purchase-float,
   .ring-banner,
-  .row-flash {
+  .row-flash,
+  .hex-targeted,
+  .shot-line,
+  .drop-banner,
+  .levelup-card {
     animation: none;
   }
 }

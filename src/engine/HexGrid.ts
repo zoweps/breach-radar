@@ -1,4 +1,5 @@
 import type { NodeKind } from '../data/nodes'
+import { createIceState, iceCountForRing, ICE_KIND_ORDER, type IceState } from '../data/enemies'
 import { GRID_RADIUS } from '../data/rings'
 
 /** Coordonnées axiales : deux axes à 60°, sans décalage de ligne. */
@@ -13,6 +14,8 @@ export interface HexTile extends AxialCoord {
   ring: number
   kind: NodeKind | null
   revealed: boolean
+  /** Pare-feu ICE présent sur la cellule (vivant tant que hp > 0). */
+  ice: IceState | null
 }
 
 /** Les six directions axiales, dans le sens horaire. */
@@ -177,7 +180,45 @@ export class HexGrid {
         ring,
         kind,
         revealed: false,
+        ice: null,
       })
+    }
+
+    this.placeIce()
+  }
+
+  /**
+   * Répartit les pare-feux anneau par anneau. Le placement est déterministe
+   * pour une seed donnée : la grille reste stable entre deux parties.
+   */
+  private placeIce(): void {
+    const maxRing = this.radius
+    for (let ring = 1; ring <= maxRing; ring++) {
+      const { normals, boss } = iceCountForRing(ring, maxRing)
+      const wanted = normals + (boss ? 1 : 0)
+      if (wanted <= 0) continue
+
+      const candidates = this.list().filter((tile) => tile.ring === ring && tile.kind !== null)
+      const rng = mulberry32((this.seed ^ Math.imul(ring + 1, 0x9e3779b1)) >>> 0)
+      for (let i = candidates.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1))
+        const a = candidates[i]
+        const b = candidates[j]
+        if (!a || !b) continue
+        candidates[i] = b
+        candidates[j] = a
+      }
+
+      let placed = 0
+      for (const tile of candidates) {
+        if (placed >= wanted) break
+        const isBoss = boss && placed === wanted - 1
+        const kind = isBoss
+          ? 'sentinelle'
+          : (ICE_KIND_ORDER[placed % ICE_KIND_ORDER.length] ?? 'sentinelle')
+        tile.ice = createIceState(ring, kind, isBoss, placed, maxRing)
+        placed++
+      }
     }
   }
 
@@ -215,20 +256,66 @@ export class HexGrid {
   }
 
   /**
+   * Cellules cachées verrouillées par un pare-feu encore actif.
+   * Un ICE révélé ferme tout son périmètre : impossible d'étendre la sonde
+   * au-delà tant qu'il n'est pas détruit.
+   */
+  blockedKeys(): Set<string> {
+    const keys = new Set<string>()
+    for (const tile of this.tiles.values()) {
+      if (!tile.revealed || !tile.ice || tile.ice.hp <= 0) continue
+      for (const neighbor of this.neighborsOf(tile)) {
+        if (!neighbor.revealed) keys.add(neighbor.key)
+      }
+    }
+    return keys
+  }
+
+  blocked(ring?: number): HexTile[] {
+    const blocked = this.blockedKeys()
+    const result: HexTile[] = []
+    for (const key of blocked) {
+      const tile = this.tiles.get(key)
+      if (!tile) continue
+      if (ring !== undefined && tile.ring !== ring) continue
+      result.push(tile)
+    }
+    return result
+  }
+
+  /**
    * Cellules cachées adjacentes au front déjà cartographié.
    * Le filtre `ring` restreint le front à l'anneau actif.
    */
   frontier(ring?: number): HexTile[] {
+    const blocked = this.blockedKeys()
     const found = new Map<string, HexTile>()
     for (const tile of this.tiles.values()) {
       if (!tile.revealed) continue
       for (const neighbor of this.neighborsOf(tile)) {
         if (neighbor.revealed) continue
+        if (blocked.has(neighbor.key)) continue
         if (ring !== undefined && neighbor.ring !== ring) continue
         found.set(neighbor.key, neighbor)
       }
     }
     return Array.from(found.values())
+  }
+
+  /** Nombre d'ICE par anneau, vivants et totaux. */
+  iceCounts(): Map<number, { total: number; alive: number }> {
+    const counts = new Map<number, { total: number; alive: number }>()
+    for (const tile of this.tiles.values()) {
+      if (!tile.ice) continue
+      let entry = counts.get(tile.ring)
+      if (!entry) {
+        entry = { total: 0, alive: 0 }
+        counts.set(tile.ring, entry)
+      }
+      entry.total++
+      if (tile.ice.hp > 0) entry.alive++
+    }
+    return counts
   }
 
   /** Total et progression par anneau, du centre vers l'extérieur. */

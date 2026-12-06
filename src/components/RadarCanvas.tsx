@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Crosshair } from 'lucide-react'
+import { ICE_DEFINITIONS, type IceKind } from '../data/enemies'
 import { NODE_DEFINITIONS, type NodeKind } from '../data/nodes'
 import { ringLabel } from '../data/rings'
 import { axialToPixel, gridPixelBounds, hexPolygonPoints } from '../engine/HexGrid'
@@ -9,6 +10,7 @@ import { useGameStore } from '../store/useGameStore'
 
 const HEX_SIZE = 26
 const HEX_POINTS = hexPolygonPoints(HEX_SIZE, 1.5)
+const EMBER = '#ff9a6b'
 
 interface HexCellProps {
   tileKey: string
@@ -20,8 +22,15 @@ interface HexCellProps {
   frontier: boolean
   affordable: boolean
   selected: boolean
+  targeted: boolean
   productionLabel: string
   scanCostLabel: string
+  iceHp: number
+  iceMaxHp: number
+  iceBoss: boolean
+  iceKind: IceKind | null
+  iceName: string
+  iceAhead: boolean
   onSelect: (key: string) => void
   onScan: (key: string) => void
 }
@@ -40,36 +49,52 @@ const HexCell = memo(function HexCell({
   frontier,
   affordable,
   selected,
+  targeted,
   productionLabel,
   scanCostLabel,
+  iceHp,
+  iceMaxHp,
+  iceBoss,
+  iceKind,
+  iceName,
+  iceAhead,
   onSelect,
   onScan,
 }: HexCellProps) {
   const { x, y } = axialToPixel({ q, r }, HEX_SIZE)
+  const hasIce = revealed && iceHp > 0
 
   let stateClass = 'hex-locked'
-  if (revealed) stateClass = kind ? 'hex-node' : 'hex-empty'
+  if (hasIce) stateClass = 'hex-ice'
+  else if (revealed) stateClass = kind ? 'hex-node' : 'hex-empty'
   else if (frontier) stateClass = 'hex-frontier'
 
   const classes = ['hex', stateClass]
-  if (selected) classes.push('hex-selected')
+  if (hasIce && iceBoss) classes.push('hex-ice-boss')
   if (!revealed && frontier && !affordable) classes.push('hex-frontier-locked')
+  if (targeted) classes.push('hex-targeted')
+  else if (selected) classes.push('hex-selected')
 
-  const title = revealed
-    ? kind
-      ? `${NODE_DEFINITIONS[kind].label} · +${productionLabel} T/s · anneau ${ring}`
-      : `Secteur vide · anneau ${ring}`
-    : frontier
-      ? `Sonde ciblée · ◈ ${scanCostLabel} T`
-      : 'Hors portée de sonde'
+  const title = hasIce
+    ? `${iceName} · ${iceKind ? ICE_DEFINITIONS[iceKind].label : 'ICE'} · ${iceHp}/${iceMaxHp} PV`
+    : revealed
+      ? kind
+        ? `${NODE_DEFINITIONS[kind].label} · +${productionLabel} T/s · anneau ${ring}`
+        : `Secteur vide · anneau ${ring}`
+      : frontier
+        ? iceAhead
+          ? `Signature ICE détectée · sonde ◈ ${scanCostLabel} T`
+          : `Sonde ciblée · ◈ ${scanCostLabel} T`
+        : 'Hors portée de sonde'
 
   const clickable = revealed || frontier
-  const handleClick = clickable
-    ? () => {
-        if (revealed) onSelect(tileKey)
-        else onScan(tileKey)
-      }
-    : undefined
+  const handleClick = !clickable
+    ? undefined
+    : revealed && !hasIce
+      ? () => onSelect(tileKey)
+      : () => onScan(tileKey)
+
+  const hpRatio = iceMaxHp > 0 ? Math.min(1, iceHp / iceMaxHp) : 0
 
   return (
     <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)})`}>
@@ -78,14 +103,45 @@ const HexCell = memo(function HexCell({
 
         {/* Décorations transparentes au pointeur : le clic doit toucher l'hexagone entier. */}
         <g pointerEvents="none">
-          {revealed && kind === 'relay' && (
+          {hasIce && (
+            <>
+              <path
+                d="M0 -9 L7.5 -4.5 V2.5 L0 9 L-7.5 2.5 V-4.5 Z"
+                fill="none"
+                stroke={EMBER}
+                strokeWidth="1.2"
+                opacity="0.9"
+              />
+              <path d="M0 -4 V3 M-3 -0.5 H3" fill="none" stroke={EMBER} strokeWidth="1" />
+              <rect x="-11" y={HEX_SIZE - 9} width="22" height="3.4" fill="#180d08" />
+              <rect
+                x="-10.6"
+                y={HEX_SIZE - 8.6}
+                width={(21.2 * hpRatio).toFixed(1)}
+                height="2.6"
+                fill={EMBER}
+              />
+              {iceBoss && (
+                <circle
+                  r={HEX_SIZE * 0.72}
+                  fill="none"
+                  stroke={EMBER}
+                  strokeWidth="0.8"
+                  strokeDasharray="2 3"
+                  opacity="0.6"
+                />
+              )}
+            </>
+          )}
+
+          {revealed && !hasIce && kind === 'relay' && (
             <>
               <circle r="10" className="fill-none stroke-phos-dim" strokeWidth="1" />
               <circle r="3.5" className="fill-phos" />
             </>
           )}
 
-          {revealed && kind === 'datacore' && (
+          {revealed && !hasIce && kind === 'datacore' && (
             <>
               <rect
                 x="-8"
@@ -107,7 +163,16 @@ const HexCell = memo(function HexCell({
             </>
           )}
 
-          {!revealed && frontier && (
+          {!revealed && frontier && iceAhead && (
+            <path
+              d="M0 -5.5 L5.5 4.5 H-5.5 Z"
+              fill="none"
+              stroke={affordable ? 'rgba(255,154,107,0.95)' : 'rgba(255,154,107,0.35)'}
+              strokeWidth="1.2"
+            />
+          )}
+
+          {!revealed && frontier && !iceAhead && (
             <path
               d="M-4 0 H4 M0 -4 V4"
               stroke={affordable ? 'rgba(107,255,142,0.8)' : 'rgba(107,255,142,0.3)'}
@@ -115,7 +180,7 @@ const HexCell = memo(function HexCell({
             />
           )}
 
-          {selected && (
+          {selected && !targeted && (
             <circle
               r={HEX_SIZE * 0.78}
               className="fill-none stroke-phos"
@@ -135,11 +200,19 @@ interface FloatItem {
   x: number
   y: number
   text: string
+  crit?: boolean
+  hostile?: boolean
+}
+
+interface ShotItem {
+  key: string
+  x: number
+  y: number
 }
 
 function RingLadder({ rings, activeRing }: { rings: RingView[]; activeRing: number }) {
   return (
-    <div className="flex gap-px overflow-x-auto border-b border-line bg-line">
+    <div className="grid grid-cols-7 gap-px border-b border-line bg-line">
       {rings
         .filter((ring) => ring.ring > 0)
         .map((ring) => {
@@ -148,7 +221,7 @@ function RingLadder({ rings, activeRing }: { rings: RingView[]; activeRing: numb
           return (
             <div
               key={ring.ring}
-              className={`min-w-[44px] flex-1 px-1.5 py-1.5 ${active ? 'bg-panel-2' : 'bg-panel'}`}
+              className={`min-w-0 px-1 py-1.5 sm:px-1.5 ${active ? 'bg-panel-2' : 'bg-panel'}`}
             >
               <div className="flex flex-col gap-0.5 text-[9px] tracking-[0.1em] sm:flex-row sm:items-baseline sm:justify-between sm:tracking-[0.12em]">
                 <span
@@ -158,13 +231,16 @@ function RingLadder({ rings, activeRing }: { rings: RingView[]; activeRing: numb
                 >
                   {ringLabel(ring.ring)}
                 </span>
-                <span className="text-dim">
+                <span className="truncate text-dim">
                   {ring.revealed}/{ring.total}
+                  {ring.iceAlive > 0 && (
+                    <span className="ml-0.5 text-ember">◭{ring.iceAlive}</span>
+                  )}
                 </span>
               </div>
               <div className="mt-1 h-[2px] bg-line">
                 <div
-                  className={`h-full ${ring.complete ? 'bg-phos-dim' : 'bg-phos'}`}
+                  className={`h-full ${ring.iceAlive > 0 ? 'bg-ember' : ring.complete ? 'bg-phos-dim' : 'bg-phos'}`}
                   style={{ width: `${Math.round(ratio * 100)}%` }}
                 />
               </div>
@@ -180,8 +256,10 @@ export function RadarCanvas() {
   const scanTile = useGameStore((state) => state.scanTile)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [floats, setFloats] = useState<FloatItem[]>([])
+  const [shots, setShots] = useState<ShotItem[]>([])
   const [banner, setBanner] = useState<{ id: number; text: string } | null>(null)
   const seenPulse = useRef(0)
+  const seenHit = useRef(0)
   const seenRing = useRef(0)
 
   const bounds = useMemo(
@@ -233,21 +311,55 @@ export function RadarCanvas() {
     const items: FloatItem[] = gains.slice(0, 8).map((tile) => {
       const { x, y } = axialToPixel(tile, HEX_SIZE)
       return {
-        key: `${pulse.id}-${tile.key}`,
+        key: `pulse-${pulse.id}-${tile.key}`,
         x,
         y: y - HEX_SIZE * 0.3,
         text: `+${formatDecimal(tile.production)}`,
       }
     })
 
-    setFloats((current) => [...current, ...items].slice(-16))
-    const timeout = setTimeout(() => {
-      setFloats((current) =>
-        current.filter((item) => !items.some((added) => added.key === item.key)),
-      )
-    }, 1500)
-    return () => clearTimeout(timeout)
+    setFloats((current) => [...current, ...items].slice(-20))
   }, [snapshot.lastPulse, snapshot.tiles])
+
+  // Dégâts flottants + trait de tir vers l'hexagone ciblé.
+  useEffect(() => {
+    const hit = snapshot.combat.lastHit
+    if (!hit || hit.serial === seenHit.current) return
+    seenHit.current = hit.serial
+
+    if (hit.source === 'enemy') {
+      setFloats((current) =>
+        [
+          ...current,
+          {
+            key: `hit-${hit.serial}`,
+            x: 0,
+            y: -HEX_SIZE * 0.6,
+            text: `−${hit.amount} INT`,
+            hostile: true,
+          },
+        ].slice(-20),
+      )
+      return
+    }
+
+    const tile = snapshot.tiles.find((entry) => entry.key === hit.key)
+    if (!tile) return
+    const { x, y } = axialToPixel(tile, HEX_SIZE)
+    setFloats((current) =>
+      [
+        ...current,
+        {
+          key: `hit-${hit.serial}`,
+          x,
+          y: y - HEX_SIZE * 0.55,
+          text: `${hit.amount}`,
+          crit: hit.crit,
+        },
+      ].slice(-20),
+    )
+    setShots((current) => [...current, { key: `shot-${hit.serial}`, x, y }].slice(-8))
+  }, [snapshot.combat.lastHit, snapshot.tiles])
 
   // Bandeau d'objectif quand un anneau est bouclé.
   useEffect(() => {
@@ -258,19 +370,36 @@ export function RadarCanvas() {
       id: event.serial,
       text:
         event.ring > snapshot.maxRing
-          ? 'GRILLE ENTIÈREMENT CARTOGRAPHIÉE'
-          : `ANNEAU ${ringLabel(event.ring)} DÉVERROUILLÉ`,
+          ? 'SECTEUR ENTIÈREMENT SÉCURISÉ'
+          : event.ring === snapshot.maxRing
+            ? `ANNEAU ${ringLabel(event.ring)} · NOYAU EXPOSÉ`
+            : `ANNEAU ${ringLabel(event.ring)} DÉVERROUILLÉ`,
     })
     const timeout = setTimeout(() => setBanner(null), 2400)
     return () => clearTimeout(timeout)
   }, [snapshot.lastRingClear, snapshot.maxRing])
 
   const activeRing = snapshot.rings.find((ring) => ring.ring === snapshot.activeRing)
+  const target = snapshot.combat.target
+  const focusIce = selected?.ice ?? (selected ? null : target)
+  const focusRing = focusIce
+    ? (snapshot.tiles.find((tile) => tile.key === focusIce.key)?.ring ?? 0)
+    : 0
+  const blocked = snapshot.combat.blocked
+
   const objectiveText = snapshot.allRevealed
-    ? 'Grille entièrement cartographiée. Les modules noyau restent disponibles.'
-    : `Objectif : cartographier ${ringLabel(snapshot.activeRing)} — ${
-        activeRing?.revealed ?? 0
-      }/${activeRing?.total ?? 0} hex. Sonde ciblée : ◈ ${scanCostLabel} T par clic.`
+    ? 'Secteur entièrement sécurisé. Les modules noyau restent disponibles.'
+    : blocked > 0
+      ? `${blocked} hex verrouillés par des pare-feux. Détruisez les ICE de ${ringLabel(
+          snapshot.activeRing,
+        )} pour poursuivre la cartographie.`
+      : `Objectif : cartographier ${ringLabel(snapshot.activeRing)} — ${
+          activeRing?.revealed ?? 0
+        }/${activeRing?.total ?? 0} hex${
+          activeRing && activeRing.iceAlive > 0
+            ? ` · ${activeRing.iceAlive} ICE actifs`
+            : ''
+        }.`
 
   return (
     <section className="panel flex min-h-0 flex-col overflow-hidden">
@@ -282,7 +411,9 @@ export function RadarCanvas() {
         <span className="tabular-nums">
           {snapshot.allRevealed
             ? 'GRILLE COMPLÈTE'
-            : `${snapshot.frontierCount} CIBLES · ◈ ${scanCostLabel}`}
+            : blocked > 0
+              ? `${blocked} VERROUILLÉS · ◭`
+              : `${snapshot.frontierCount} CIBLES · ◈ ${scanCostLabel}`}
         </span>
       </header>
 
@@ -375,13 +506,43 @@ export function RadarCanvas() {
                 frontier={tile.frontier}
                 affordable={snapshot.scanAffordable}
                 selected={tile.key === selectedKey}
+                targeted={tile.key === target?.key}
                 productionLabel={
                   tile.revealed && tile.kind ? formatDecimal(tile.production) : ''
                 }
                 scanCostLabel={scanCostLabel}
+                iceHp={tile.ice?.hp ?? 0}
+                iceMaxHp={tile.ice?.maxHp ?? 0}
+                iceBoss={tile.ice?.boss ?? false}
+                iceKind={tile.ice?.kind ?? null}
+                iceName={tile.ice?.name ?? ''}
+                iceAhead={tile.iceAhead}
                 onSelect={handleSelect}
                 onScan={handleScan}
               />
+            ))}
+
+            {shots.map((shot) => (
+              <g key={shot.key} className="pointer-events-none">
+                <line
+                  x1="0"
+                  y1="0"
+                  x2={shot.x.toFixed(1)}
+                  y2={shot.y.toFixed(1)}
+                  stroke={EMBER}
+                  strokeWidth="1.1"
+                  className="shot-line"
+                />
+                <circle
+                  cx={shot.x.toFixed(1)}
+                  cy={shot.y.toFixed(1)}
+                  r="3"
+                  fill="none"
+                  stroke={EMBER}
+                  strokeWidth="1"
+                  className="shot-line"
+                />
+              </g>
             ))}
 
             {snapshot.lastPulse && (
@@ -423,7 +584,9 @@ export function RadarCanvas() {
                 x={item.x.toFixed(1)}
                 y={item.y.toFixed(1)}
                 textAnchor="middle"
-                className="float-num"
+                className={`float-num${item.crit ? ' float-crit' : ''}${
+                  item.hostile ? ' float-enemy' : ''
+                }`}
               >
                 {item.text}
               </text>
@@ -436,6 +599,9 @@ export function RadarCanvas() {
             </p>
             <p>
               <span className="text-phos">◌</span> front
+            </p>
+            <p>
+              <span className="text-ember">◭</span> pare-feu
             </p>
           </div>
 
@@ -470,7 +636,28 @@ export function RadarCanvas() {
       </div>
 
       <footer className="flex min-h-[58px] items-center justify-between gap-3 border-t border-line px-3 py-2">
-        {selected && selectedDefinition ? (
+        {focusIce ? (
+          <>
+            <div className="min-w-0">
+              <p className="text-[9px] uppercase tracking-[0.22em] text-dim">
+                {focusIce.code} · annexe {focusRing} ·{' '}
+                {focusIce.boss ? 'noyau de secteur' : ICE_DEFINITIONS[focusIce.kind].label}
+              </p>
+              <p className="truncate text-[11px] text-ember">
+                {focusIce.name} · NIV {focusIce.level}
+              </p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-[13px] tabular-nums text-ember">
+                {focusIce.hp}
+                <span className="text-[9px] text-dim"> / {focusIce.maxHp} PV</span>
+              </p>
+              <p className="text-[9px] uppercase tracking-[0.16em] text-dim">
+                ◈ {focusIce.xp} XP · riposte {focusIce.damage}
+              </p>
+            </div>
+          </>
+        ) : selected && selectedDefinition ? (
           <>
             <div className="min-w-0">
               <p className="text-[9px] uppercase tracking-[0.22em] text-dim">

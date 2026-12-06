@@ -8,16 +8,17 @@ interface ReadoutProps {
   value: string
   unit?: string
   highlight?: boolean
+  danger?: boolean
 }
 
-function Readout({ label, value, unit, highlight = false }: ReadoutProps) {
+function Readout({ label, value, unit, highlight = false, danger = false }: ReadoutProps) {
   return (
     <div className="min-w-0 bg-panel px-3 py-2">
       <p className="term-label truncate">{label}</p>
       <p className="mt-1 flex items-baseline gap-1.5 tabular-nums">
         <span
           className={`truncate text-[15px] leading-none ${
-            highlight ? 'text-phos' : 'text-ink'
+            danger ? 'text-danger' : highlight ? 'text-phos' : 'text-ink'
           }`}
         >
           {value}
@@ -30,12 +31,16 @@ function Readout({ label, value, unit, highlight = false }: ReadoutProps) {
 
 export function TopBar() {
   const snapshot = useGameStore((state) => state.snapshot)
+  const character = snapshot.character
   const active = snapshot.rings.find((ring) => ring.ring === snapshot.activeRing)
   const online = snapshot.perSecond.gt(0)
   const progress =
     snapshot.totalTiles > 0
       ? Math.floor((snapshot.revealedTiles / snapshot.totalTiles) * 100)
       : 0
+  const integrityRatio = character.integrity / Math.max(1, character.maxIntegrity)
+  const inCombat = snapshot.combat.target !== null
+  const iceAlive = active?.iceAlive ?? 0
 
   return (
     <header className="panel shrink-0">
@@ -45,20 +50,35 @@ export function TopBar() {
           <span className="text-[11px] font-semibold tracking-[0.3em] text-phos">
             BREACH // RADAR
           </span>
-          <span className="text-dim">v0.1</span>
+          <span className="text-dim">v0.2</span>
         </div>
         <div className="flex items-center gap-2">
           <span
-            className={`h-1.5 w-1.5 ${online ? 'bg-phos' : 'bg-phos-dim'}`}
+            className={`h-1.5 w-1.5 ${
+              inCombat ? 'bg-ember' : online ? 'bg-phos' : 'bg-phos-dim'
+            }`}
             aria-hidden="true"
           />
-          <span>{online ? 'SONDE ACTIVE' : 'SIGNAL FAIBLE'}</span>
+          <span>
+            {inCombat ? 'CONFLIT ICE' : online ? 'SONDE ACTIVE' : 'SIGNAL FAIBLE'}
+          </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 xl:grid-cols-6">
         <Readout label="Télémétrie" value={formatDecimal(snapshot.telemetry)} unit="T" highlight />
         <Readout label="Débit" value={formatDecimal(snapshot.perSecond)} unit="T/S" />
+        <Readout
+          label="Niveau"
+          value={`NIV ${String(character.level).padStart(2, '0')}`}
+          unit={`${Math.floor(character.xpProgress * 100)}% XP`}
+        />
+        <Readout
+          label="Intégrité"
+          value={`${character.integrity}/${character.maxIntegrity}`}
+          unit="PV"
+          danger={integrityRatio < 0.3}
+        />
         <Readout
           label="Cartographie"
           value={`${snapshot.revealedTiles}/${snapshot.totalTiles}`}
@@ -66,8 +86,12 @@ export function TopBar() {
         />
         <Readout
           label="Objectif"
-          value={snapshot.allRevealed ? 'TERMINÉ' : ringLabel(snapshot.activeRing)}
-          unit={active ? `${active.revealed}/${active.total}` : '—'}
+          value={snapshot.allRevealed ? 'SÉCURISÉ' : ringLabel(snapshot.activeRing)}
+          unit={
+            active
+              ? `${active.revealed}/${active.total}${iceAlive > 0 ? ` · ◭${iceAlive}` : ''}`
+              : '—'
+          }
         />
       </div>
     </header>
