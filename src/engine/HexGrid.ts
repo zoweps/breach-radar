@@ -162,11 +162,13 @@ function rollNodeKind(roll: number): NodeKind | null {
 export class HexGrid {
   readonly radius: number
   readonly seed: number
+  readonly securityTier: number
   readonly tiles: Map<string, HexTile>
 
-  constructor(radius: number = GRID_RADIUS, seed = 1337) {
+  constructor(radius: number = GRID_RADIUS, seed = 1337, securityTier = 1) {
     this.radius = radius
     this.seed = seed
+    this.securityTier = Math.max(1, Math.floor(securityTier))
     this.tiles = new Map()
 
     for (const coord of hexesInRange(ORIGIN, radius)) {
@@ -216,7 +218,7 @@ export class HexGrid {
         const kind = isBoss
           ? 'sentinelle'
           : (ICE_KIND_ORDER[placed % ICE_KIND_ORDER.length] ?? 'sentinelle')
-        tile.ice = createIceState(ring, kind, isBoss, placed, maxRing)
+        tile.ice = createIceState(ring, kind, isBoss, placed, maxRing, this.securityTier)
         placed++
       }
     }

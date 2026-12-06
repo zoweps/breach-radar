@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { GameEngine, type EngineSnapshot } from '../engine/GameEngine'
 import type { UpgradeId } from '../data/upgrades'
 import type { TalentId } from '../data/talents'
+import type { RootUpgradeId } from '../data/prestige'
 
 interface GameStoreState {
   snapshot: EngineSnapshot
@@ -14,6 +15,14 @@ interface GameStoreState {
   resetTalents: () => boolean
   resolveStoryChoice: (id: string) => boolean
   dismissStory: () => boolean
+  buyRootUpgrade: (id: RootUpgradeId) => boolean
+  reboot: () => boolean
+  saveNow: () => boolean
+  exportSave: () => string
+  importSave: (text: string) => boolean
+  deleteSave: () => boolean
+  dismissReconnect: () => void
+  acknowledgeSaveStatus: () => void
 }
 
 /** Instance unique du moteur, créée hors de React. */
@@ -35,14 +44,35 @@ export const useGameStore = create<GameStoreState>()(() => ({
   resetTalents: () => engine.resetTalents(),
   resolveStoryChoice: (id: string) => engine.resolveStoryChoice(id),
   dismissStory: () => engine.dismissStory(),
+  buyRootUpgrade: (id: RootUpgradeId) => engine.buyRootUpgrade(id),
+  reboot: () => engine.reboot(),
+  saveNow: () => engine.saveNow(),
+  exportSave: () => engine.exportSave(),
+  importSave: (text: string) => engine.importSave(text),
+  deleteSave: () => engine.deleteSave(),
+  dismissReconnect: () => engine.dismissReconnect(),
+  acknowledgeSaveStatus: () => engine.acknowledgeSaveStatus(),
 }))
 
 const unsubscribe = engine.subscribe((snapshot) => {
   useGameStore.setState({ snapshot })
 })
 
+// Fermeture de page : une dernière écriture, sans attendre le cycle de 10 s.
+if (typeof window !== 'undefined') {
+  const flush = () => {
+    engine.saveNow()
+  }
+  window.addEventListener('pagehide', flush)
+  window.addEventListener('beforeunload', flush)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush()
+  })
+}
+
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
+    engine.saveNow()
     unsubscribe()
     engine.stop()
   })

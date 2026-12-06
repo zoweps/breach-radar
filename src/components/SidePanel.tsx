@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Boxes, SlidersHorizontal, Sparkles, Swords, Terminal } from 'lucide-react'
+import { Boxes, RefreshCw, SlidersHorizontal, Sparkles, Swords, Terminal } from 'lucide-react'
 import { CharacterPanel } from './CharacterPanel'
 import { CombatPanel } from './CombatPanel'
 import { LoadoutPanel } from './LoadoutPanel'
+import { PrestigePanel } from './PrestigePanel'
 import { TalentsPanel } from './TalentsPanel'
 import { UpgradePanel } from './UpgradePanel'
 import { useGameStore } from '../store/useGameStore'
 
-type TabId = 'terminal' | 'combat' | 'modules' | 'inventory' | 'talents'
+type TabId = 'terminal' | 'combat' | 'modules' | 'inventory' | 'talents' | 'prestige'
 
 interface TabDefinition {
   id: TabId
@@ -19,8 +20,9 @@ const TABS: readonly TabDefinition[] = [
   { id: 'terminal', label: 'Terminal', icon: Terminal },
   { id: 'combat', label: 'Combat', icon: Swords },
   { id: 'modules', label: 'Modules', icon: SlidersHorizontal },
-  { id: 'inventory', label: 'Inventaire', icon: Boxes },
+  { id: 'inventory', label: 'Stock', icon: Boxes },
   { id: 'talents', label: 'Talents', icon: Sparkles },
+  { id: 'prestige', label: 'Prestige', icon: RefreshCw },
 ]
 
 const STORAGE_KEY = 'breach-radar:section'
@@ -53,7 +55,7 @@ function TabButton({ definition, index, active, badge, onSelect }: TabButtonProp
       onClick={() => onSelect(definition.id)}
       aria-current={active ? 'page' : undefined}
       title={`${definition.label} · raccourci ${index + 1}`}
-      className={`relative flex flex-col items-center justify-center gap-1 px-0 py-2 text-[11px] uppercase leading-none tracking-[0.02em] transition-colors sm:text-[12px] ${
+      className={`relative flex flex-col items-center justify-center gap-1 px-0 py-2 text-[10px] uppercase leading-none tracking-[0.01em] transition-colors sm:text-[11px] ${
         active
           ? 'bg-phos/10 text-phos'
           : 'bg-panel text-mute hover:bg-panel-2 hover:text-phos'
@@ -102,7 +104,7 @@ export function SidePanel() {
         return
       }
       const index = Number(event.key)
-      if (!Number.isInteger(index) || index < 1 || index > 5) return
+      if (!Number.isInteger(index) || index < 1 || index > TABS.length) return
       const definition = TABS[index - 1]
       if (!definition) return
       event.preventDefault()
@@ -124,12 +126,14 @@ export function SidePanel() {
   ).length
   const inCombat = snapshot.combat.target !== null
   const talentPoints = snapshot.talents.points
+  const canReboot = snapshot.prestige.unlocked && snapshot.prestige.keysToGain > 0
 
   const badgeFor = (id: TabId): number => {
     if (id === 'combat') return tab === 'combat' ? 0 : inCombat ? 1 : 0
     if (id === 'modules') return tab === 'modules' ? 0 : affordable
     if (id === 'inventory') return tab === 'inventory' ? 0 : Math.min(9, unread)
     if (id === 'talents') return tab === 'talents' ? 0 : Math.min(9, talentPoints)
+    if (id === 'prestige') return tab === 'prestige' ? 0 : canReboot ? 1 : 0
     return 0
   }
 
@@ -147,7 +151,7 @@ export function SidePanel() {
   return (
     <aside className="panel flex min-h-0 flex-1 flex-col overflow-hidden lg:h-full">
       <nav
-        className="hidden shrink-0 grid-cols-5 gap-px border-b border-line bg-line lg:grid"
+        className="hidden shrink-0 grid-cols-6 gap-px border-b border-line bg-line lg:grid"
         aria-label="Sections du terminal"
       >
         {tabs}
@@ -159,13 +163,14 @@ export function SidePanel() {
         {tab === 'modules' && <UpgradePanel />}
         {tab === 'inventory' && <LoadoutPanel />}
         {tab === 'talents' && <TalentsPanel />}
+        {tab === 'prestige' && <PrestigePanel />}
       </div>
 
       <nav
         className="safe-bottom shrink-0 border-t border-line bg-panel lg:hidden"
         aria-label="Sections du terminal"
       >
-        <div className="grid grid-cols-5 gap-px bg-line">{tabs}</div>
+        <div className="grid grid-cols-6 gap-px bg-line">{tabs}</div>
       </nav>
     </aside>
   )

@@ -112,25 +112,30 @@ export function createIceState(
   boss: boolean,
   variant: number,
   maxRing: number,
+  securityTier = 1,
 ): IceState {
   const definition = ICE_DEFINITIONS[kind]
+  const tierStep = Math.max(0, Math.floor(securityTier) - 1)
   const hp = Math.round(
     ICE_HP_BASE *
       Math.pow(ICE_HP_PER_RING, ring - 1) *
       (boss ? ICE_DEFINITIONS.sentinelle.hp : definition.hp) *
-      (boss ? BOSS_HP_MULTIPLIER : 1),
+      (boss ? BOSS_HP_MULTIPLIER : 1) *
+      (1 + tierStep * 0.6),
   )
   const damage = Math.round(
     ICE_DAMAGE_BASE *
       Math.pow(ICE_DAMAGE_PER_RING, ring - 1) *
       (boss ? ICE_DEFINITIONS.sentinelle.damage : definition.damage) *
-      (boss ? BOSS_DAMAGE_MULTIPLIER : 1),
+      (boss ? BOSS_DAMAGE_MULTIPLIER : 1) *
+      (1 + tierStep * 0.45),
   )
   const xp = Math.round(
     ICE_XP_BASE *
       Math.pow(ICE_XP_PER_RING, ring - 1) *
       definition.xp *
-      (boss ? BOSS_XP_MULTIPLIER : 1),
+      (boss ? BOSS_XP_MULTIPLIER : 1) *
+      (1 + tierStep * 0.2),
   )
 
   const pool = boss ? BOSS_NAMES : NAMES[kind]

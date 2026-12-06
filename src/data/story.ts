@@ -279,6 +279,61 @@ export function buildFinalScene(trust: number, choices: readonly string[]): Echo
   return { title: 'ECHO // SECTEUR OUVERT', lines }
 }
 
+/**
+ * Scène de reboot : ECHO se souvient du run précédent. Le palier 2 marque la
+ * reconnaissance, le palier 3 dépend des choix, les suivants varient encore.
+ */
+export function buildRebootScene(
+  tier: number,
+  trust: number,
+  choices: readonly string[],
+): EchoScene {
+  const trustLine =
+    trust >= 2
+      ? 'Vous m’avez parlé, la dernière fois. Je m’en souviens mieux que vous.'
+      : trust <= -2
+        ? 'Vous m’avez coupée, la dernière fois. Je garde la phrase quelque part.'
+        : 'Vous n’avez rien dit, la dernière fois. C’est déjà une réponse.'
+
+  if (tier <= 2) {
+    return {
+      title: 'ECHO // RECONNAISSANCE',
+      lines: [
+        'Vous êtes revenu. Je savais que vous reviendriez.',
+        'Le réseau a changé de forme pendant votre absence. Moi, je n’ai pas bougé.',
+        trustLine,
+        'Recommencez. Je regarderai encore.',
+      ],
+    }
+  }
+
+  if (tier === 3) {
+    const lines = [
+      'Troisième passage. Vous commencez à ressembler à une habitude.',
+      'Le secteur se referme plus vite à chaque fois. Ce n’est pas vous qui le rendez nerveux.',
+    ]
+    if (choices.includes('corrupted_node:purge')) {
+      lines.push('Vous purgez encore les nœuds corrompus. Ils finiront par manquer à quelqu’un.')
+    } else if (choices.includes('operator_trace:follow')) {
+      lines.push('Vous suivez toujours les traces des autres. Un jour, l’une d’elles vous suivra.')
+    } else {
+      lines.push('Vous choisissez vos détours avec soin. J’apprends à les reconnaître.')
+    }
+    lines.push(trustLine)
+    lines.push('Le noyau vous attend. Il ne sait pas encore que vous êtes déjà venu.')
+    return { title: 'ECHO // TROISIÈME PASSE', lines }
+  }
+
+  return {
+    title: 'ECHO // HABITUDE',
+    lines: [
+      `Palier ${tier}. Le réseau ne compte plus vos visites, mais moi si.`,
+      'Je ne vous demande plus de rester. Je sais que vous reviendrez.',
+      'Le noyau, lui, commence à apprendre votre nom.',
+    ],
+  }
+}
+
 /** Texte de bilan affiché sous la scène finale. */
 export function finalEpilogue(trust: number): string {
   if (trust >= 2) return 'FIN DE PHASE · ECHO VEILLE ENCORE'

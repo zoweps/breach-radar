@@ -12,7 +12,16 @@ import {
   type Equipment,
 } from '../data/character'
 import type { IceKind } from '../data/enemies'
-import { RARITIES, type ModuleItem } from '../data/modules'
+import {
+  AFFIXES,
+  MODULE_SLOTS,
+  RARITIES,
+  type AffixStat,
+  type ModuleAffix,
+  type ModuleItem,
+  type ModuleSlot,
+  type Rarity,
+} from '../data/modules'
 import {
   UPGRADES,
   UPGRADE_ORDER,
@@ -41,9 +50,25 @@ import {
   STORY_EVENT_INTERVAL,
   buildEchoScene,
   buildFinalScene,
+  buildRebootScene,
   finalEpilogue,
   type StoryEffect,
 } from '../data/story'
+import {
+  ROOT_UPGRADES,
+  ROOT_UPGRADE_ORDER,
+  ZERO_ROOT_BONUSES,
+  canBuyRootUpgrade,
+  computeRootBonuses,
+  rootKeysForRun,
+  rootUpgradeCost,
+  securityTierEffects,
+  type RootBonuses,
+  type RootUpgradeId,
+  type RootUpgradeRanks,
+  type SecurityTierEffects,
+} from '../data/prestige'
+import * as SaveSystem from './SaveSystem'
 import { formatDecimal } from './format'
 
 /** Cadence de simulation de la boucle principale. */
@@ -172,7 +197,7 @@ export interface TalentsView {
   lastPurchase: TalentPurchaseEvent | null
 }
 
-export type StoryModalKind = 'echo' | 'event' | 'final'
+export type StoryModalKind = 'echo' | 'event' | 'final' | 'reboot'
 
 export interface StoryChoiceView {
   id: string
@@ -196,6 +221,46 @@ export interface StoryView {
   trust: number
   choices: string[]
   malus: { label: string; remaining: number } | null
+}
+
+export interface RootUpgradeView {
+  id: RootUpgradeId
+  level: number
+  cost: number
+  maxed: boolean
+  canAfford: boolean
+}
+
+export interface PrestigeView {
+  unlocked: boolean
+  rootKeys: number
+  tier: number
+  runs: number
+  upgrades: RootUpgradeRanks
+  shop: Record<RootUpgradeId, RootUpgradeView>
+  bonuses: RootBonuses
+  tierEffects: SecurityTierEffects
+  keysToGain: number
+  records: { bestRing: number; bestLevel: number }
+}
+
+export interface ReconnectView {
+  /** Durée prise en compte, plafonnée à 8 h. */
+  seconds: number
+  /** Durée réelle de l’absence. */
+  realSeconds: number
+  capped: boolean
+  gain: Decimal
+  efficiency: number
+}
+
+export type SaveStatus = 'fresh' | 'restored' | 'corrupt' | 'imported' | 'deleted'
+
+export interface SaveView {
+  status: SaveStatus
+  message: string | null
+  lastSavedAt: number
+  backedUp: boolean
 }
 
 export interface CharacterView {
@@ -260,6 +325,9 @@ export interface EngineSnapshot {
   upgrades: Record<UpgradeId, UpgradeView>
   talents: TalentsView
   story: StoryView
+  prestige: PrestigeView
+  save: SaveView
+  reconnect: ReconnectView | null
   tiles: TileView[]
   lastPulse: PulseResult | null
   lastPurchase: PurchaseEvent | null
@@ -274,10 +342,16 @@ type EngineListener = (snapshot: EngineSnapshot) => void
 export interface EngineOptions {
   radius?: number
   seed?: number
+  /** Désactive la lecture du localStorage (tests ou grille vierge). */
+  loadSave?: boolean
 }
 
 function now(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now()
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 /**
@@ -286,7 +360,9 @@ function now(): number {
  * nombres bornés pour garder des barres de vie lisibles.
  */
 export class GameEngine {
-  private readonly grid: HexGrid
+  private readonly radius: number
+  private seed: number
+  private grid: HexGrid
   private readonly rng: () => number
   private readonly lootRng: () => number
   private readonly combatRng: () => number
@@ -357,21 +433,43 @@ export class GameEngine {
   private finalQueued = false
   private malus: { label: string; remaining: number; telemetryPct: number } | null = null
 
+  // --- Prestige -------------------------------------------------------------
+  private prestigeState = {
+    rootKeys: 0,
+    tier: 1,
+    upgrades: {} as RootUpgradeRanks,
+    runs: 0,
+  }
+  private rootBonuses: RootBonuses = { ...ZERO_ROOT_BONUSES }
+  private tierEffects: SecurityTierEffects = securityTierEffects(1)
+  private records = { bestRing: 0, bestLevel: 1 }
+  private finalSeen = false
+
+  // --- Sauvegarde -----------------------------------------------------------
+  private saveView: SaveView = {
+    status: 'fresh',
+    message: null,
+    lastSavedAt: 0,
+    backedUp: false,
+  }
+  private reconnect: ReconnectView | null = null
+  private saveTimer: ReturnType<typeof setInterval> | null = null
+
   constructor(options: EngineOptions = {}) {
-    const seed = options.seed ?? Math.floor(Math.random() * 0x7fffffff)
-    this.grid = new HexGrid(options.radius ?? GRID_RADIUS, seed)
-    this.rng = mulberry32(seed ^ 0x9e3779b9)
-    this.lootRng = mulberry32(seed ^ 0x85ebca6b)
-    this.combatRng = mulberry32(seed ^ 0xc2b2ae35)
+    this.radius = options.radius ?? GRID_RADIUS
+    this.seed = options.seed ?? Math.floor(Math.random() * 0x7fffffff)
+    this.grid = new HexGrid(this.radius, this.seed, 1)
+    this.rng = mulberry32(this.seed ^ 0x9e3779b9)
+    this.lootRng = mulberry32(this.seed ^ 0x85ebca6b)
+    this.combatRng = mulberry32(this.seed ^ 0xc2b2ae35)
 
-    // Seul le centre est connu au départ : tout le reste est dans le brouillard.
-    const center = this.grid.getAt(0, 0)
-    if (center) this.grid.reveal(center.key)
+    this.applyRootBonuses()
+    this.recomputeCharacter()
+    this.integrity = this.stats.integrite
 
-    this.activeRing = 1
-    this.refreshDerived()
-    this.recomputeProduction()
-    this.recomputeFrontier()
+    const restored = options.loadSave !== false && this.loadFromStorage()
+    if (!restored) this.startFreshRun()
+
     this.pushLog('TERMINAL EN LIGNE ▸ SONDE CALIBRÉE', 'system')
   }
 
@@ -534,6 +632,9 @@ export class GameEngine {
           ? { label: this.malus.label, remaining: this.malus.remaining }
           : null,
       },
+      prestige: this.prestigeView,
+      save: { ...this.saveView },
+      reconnect: this.reconnect,
       tiles,
       lastPulse: this.lastPulse,
       lastPurchase: this.lastPurchase,
@@ -702,9 +803,133 @@ export class GameEngine {
   /** Ferme l'encart d'histoire courant (fragment ECHO ou scène finale). */
   dismissStory(): boolean {
     if (this.storyQueue.length === 0) return false
+    const modal = this.storyQueue[0]
     this.storyQueue = this.storyQueue.slice(1)
+    if (modal?.kind === 'final') {
+      this.finalSeen = true
+      this.pushLog('FIN DE PHASE ▸ REBOOT SYSTÈME DISPONIBLE', 'level')
+      this.saveNow()
+    }
     this.emit()
     return true
+  }
+
+  /** Achète un rang d'amélioration permanente avec des Clés Root. */
+  buyRootUpgrade(id: RootUpgradeId): boolean {
+    const rank = this.prestigeState.upgrades[id] ?? 0
+    if (!canBuyRootUpgrade(this.prestigeState.upgrades, this.prestigeState.rootKeys, id).ok) {
+      return false
+    }
+    const cost = rootUpgradeCost(id, rank)
+    this.prestigeState = {
+      ...this.prestigeState,
+      rootKeys: this.prestigeState.rootKeys - cost,
+      upgrades: { ...this.prestigeState.upgrades, [id]: rank + 1 },
+    }
+    this.applyRootBonuses()
+    this.recomputeCharacter(true)
+    this.recomputeProduction()
+    this.pushLog(
+      `CLÉ ROOT ▸ ${ROOT_UPGRADES[id].name.toUpperCase()} · RANG ${rank + 1}`,
+      'level',
+    )
+    this.saveNow()
+    this.emit()
+    return true
+  }
+
+  /** REBOOT SYSTÈME : nouveau run, palier supérieur, Clés Root encaissées. */
+  reboot(): boolean {
+    if (!this.prestigeUnlocked) return false
+    const keys = this.keysToGain
+    this.records = {
+      bestRing: Math.max(
+        this.records.bestRing,
+        Math.min(MAX_RING, Math.max(0, this.activeRing - 1)),
+      ),
+      bestLevel: Math.max(this.records.bestLevel, this.level),
+    }
+    this.prestigeState = {
+      ...this.prestigeState,
+      rootKeys: this.prestigeState.rootKeys + keys,
+      tier: this.prestigeState.tier + 1,
+      runs: this.prestigeState.runs + 1,
+    }
+    this.seed = Math.floor(Math.random() * 0x7fffffff)
+    this.applyRootBonuses()
+    this.resetRunState()
+
+    const scene = buildRebootScene(this.prestigeState.tier, this.trust, this.storyChoices)
+    this.queueStory({
+      kind: 'reboot',
+      sourceId: `reboot-${this.prestigeState.tier}`,
+      title: scene.title,
+      lines: scene.lines,
+      choices: [],
+      trust: this.trust,
+      epilogue: null,
+    })
+    this.pushLog(
+      `REBOOT ▸ PALIER ${this.prestigeState.tier} · +${keys} CLÉS ROOT`,
+      'level',
+    )
+    this.saveNow()
+    this.emit()
+    return true
+  }
+
+  /** Écrit la sauvegarde immédiatement (bouton paramètres, fermeture de page). */
+  saveNow(): boolean {
+    const ok = SaveSystem.writeSave(this.toSaveData())
+    if (ok) {
+      this.saveView = {
+        ...this.saveView,
+        lastSavedAt: Date.now(),
+        backedUp: SaveSystem.hasBackup(),
+      }
+    }
+    return ok
+  }
+
+  exportSave(): string {
+    return SaveSystem.exportText(this.toSaveData())
+  }
+
+  /** Remplace l'état courant par une sauvegarde importée. */
+  importSave(text: string): boolean {
+    const result = SaveSystem.parseSaveText(text)
+    if (result.status !== 'restored') return false
+    this.applySave(result.save.data)
+    this.reconnect = null
+    this.saveView = {
+      status: 'imported',
+      message: null,
+      lastSavedAt: Date.now(),
+      backedUp: SaveSystem.hasBackup(),
+    }
+    this.saveNow()
+    this.pushLog('SAUVEGARDE IMPORTÉE ▸ ÉTAT RESTAURÉ', 'system')
+    this.emit()
+    return true
+  }
+
+  deleteSave(): boolean {
+    SaveSystem.deleteStoredSave()
+    this.saveView = { ...this.saveView, status: 'deleted', lastSavedAt: 0 }
+    this.emit()
+    return true
+  }
+
+  dismissReconnect(): void {
+    this.reconnect = null
+    this.emit()
+  }
+
+  acknowledgeSaveStatus(): void {
+    if (this.saveView.status === 'corrupt') {
+      this.saveView = { ...this.saveView, status: 'fresh', message: null }
+      this.emit()
+    }
   }
 
   /** Applique le choix d'un événement et ferme l'encart. */
@@ -724,7 +949,54 @@ export class GameEngine {
   }
 
   private get talentPoints(): number {
-    return Math.max(0, this.level - talentPointsSpent(this.talentRanks))
+    return (
+      Math.max(0, this.level - talentPointsSpent(this.talentRanks)) +
+      this.rootBonuses.talentPoints
+    )
+  }
+
+  private get prestigeUnlocked(): boolean {
+    return this.finalSeen
+  }
+
+  /** Clés Root que rapporterait un reboot maintenant. */
+  private get keysToGain(): number {
+    const base = rootKeysForRun({
+      rings: Math.min(MAX_RING, Math.max(0, this.activeRing - 1)),
+      iceKilled: this.kills,
+      level: this.level,
+      choices: this.storyChoices.length,
+      trust: this.trust,
+    })
+    return Math.max(0, Math.floor(base * (1 + this.rootBonuses.keyPct / 100)))
+  }
+
+  private get prestigeView(): PrestigeView {
+    const shop = {} as Record<RootUpgradeId, RootUpgradeView>
+    for (const id of ROOT_UPGRADE_ORDER) {
+      const level = this.prestigeState.upgrades[id] ?? 0
+      const maxed = level >= ROOT_UPGRADES[id].maxRank
+      const cost = maxed ? 0 : rootUpgradeCost(id, level)
+      shop[id] = {
+        id,
+        level,
+        cost,
+        maxed,
+        canAfford: !maxed && this.prestigeState.rootKeys >= cost,
+      }
+    }
+    return {
+      unlocked: this.prestigeUnlocked,
+      rootKeys: this.prestigeState.rootKeys,
+      tier: this.prestigeState.tier,
+      runs: this.prestigeState.runs,
+      upgrades: { ...this.prestigeState.upgrades },
+      shop,
+      bonuses: this.rootBonuses,
+      tierEffects: this.tierEffects,
+      keysToGain: this.keysToGain,
+      records: { ...this.records },
+    }
   }
 
   private get targetedRevealCount(): number {
@@ -744,7 +1016,10 @@ export class GameEngine {
   }
 
   private scanCostForRing(ring: number, revealedInRing: number): Decimal {
-    const discount = Math.max(0, 1 - this.talentBonuses.scanCostPct / 100)
+    const discount = Math.max(
+      0.1,
+      1 - (this.talentBonuses.scanCostPct + this.rootBonuses.scanCostPct) / 100,
+    )
     return ringRevealCost(ring, revealedInRing).mul(discount)
   }
 
@@ -860,16 +1135,313 @@ export class GameEngine {
     this.storyChoices.push(`${eventId}:${choiceId}`)
   }
 
+  private applyRootBonuses(): void {
+    this.rootBonuses = computeRootBonuses(this.prestigeState.upgrades)
+    this.tierEffects = securityTierEffects(this.prestigeState.tier)
+  }
+
+  private startFreshRun(): void {
+    this.resetRunState()
+    if (this.saveView.status !== 'corrupt') {
+      this.saveView = {
+        status: 'fresh',
+        message: null,
+        lastSavedAt: 0,
+        backedUp: SaveSystem.hasBackup(),
+      }
+    }
+  }
+
+  /** Remet le run à zéro sans toucher aux Clés, paliers ni à l'histoire vue. */
+  private resetRunState(): void {
+    this.grid = new HexGrid(this.radius, this.seed, this.prestigeState.tier)
+    const center = this.grid.getAt(0, 0)
+    if (center) this.grid.reveal(center.key)
+
+    this.telemetry = new Decimal(this.rootBonuses.startTelemetry)
+    this.lifetimeTelemetry = new Decimal(0)
+    this.levels = { frequency: 0, signal: 0, bandwidth: 0 }
+    this.level = 1 + this.rootBonuses.startLevel
+    this.xp = 0
+    this.equipment = emptyEquipment()
+    this.inventory = []
+    this.talentRanks = {}
+    this.talentBonuses = { ...ZERO_TALENT_BONUSES }
+    this.talentResets = 0
+    this.killedKinds = new Set()
+    this.kills = 0
+    this.activeRing = 1
+    this.pulsesSent = 0
+    this.autoTimer = 0
+    this.manualTimer = 0
+    this.playerTimer = 0
+    this.enemyTimer = 0
+    this.probeTimer = 0
+    this.offlineTimer = 0
+    this.regenDelay = 0
+    this.targetKey = null
+    this.malus = null
+    this.storyQueue = []
+    this.storyTimer = 0
+    this.finalQueued = false
+    this.finalSeen = false
+    this.lastPulse = null
+    this.lastHit = null
+    this.lastLevelUp = null
+    this.lastDrop = null
+    this.lastRingClear = null
+    this.log = []
+    this.tileProduction.clear()
+    this.frontierKeys.clear()
+
+    this.recomputeCharacter(true)
+    this.integrity = this.stats.integrite
+    this.recomputeProduction()
+    this.recomputeFrontier()
+  }
+
+  private loadFromStorage(): boolean {
+    const result = SaveSystem.readSave()
+    if (result.status === 'restored') {
+      this.applySave(result.save.data)
+      this.saveView = {
+        status: 'restored',
+        message: null,
+        lastSavedAt: result.save.savedAt,
+        backedUp: SaveSystem.hasBackup(),
+      }
+      this.applyOfflineGains(result.save.savedAt)
+      return true
+    }
+    if (result.status === 'corrupt') {
+      this.saveView = {
+        status: 'corrupt',
+        message: result.reason,
+        lastSavedAt: 0,
+        backedUp: result.backedUp,
+      }
+    }
+    return false
+  }
+
+  private applySave(data: SaveSystem.SaveData): void {
+    this.prestigeState = {
+      rootKeys: Math.max(0, Math.floor(data.prestige.rootKeys)),
+      tier: Math.max(1, Math.floor(data.prestige.tier)),
+      upgrades: { ...data.prestige.upgrades },
+      runs: Math.max(0, Math.floor(data.prestige.runs ?? 0)),
+    }
+    this.records = {
+      bestRing: Math.max(0, Math.floor(data.prestige.bestRing ?? 0)),
+      bestLevel: Math.max(1, Math.floor(data.prestige.bestLevel ?? 1)),
+    }
+    this.applyRootBonuses()
+
+    this.telemetry = data.telemetry
+    this.lifetimeTelemetry = data.lifetimeTelemetry
+    this.levels = {
+      frequency: this.safeLevel(data.levels.frequency),
+      signal: this.safeLevel(data.levels.signal),
+      bandwidth: this.safeLevel(data.levels.bandwidth),
+    }
+    this.level = Math.max(1, Math.floor(this.safeNumber(data.character.level, 1)))
+    this.xp = Math.max(0, this.safeNumber(data.character.xp, 0))
+    const equipment: Record<string, unknown> = isRecord(data.character.equipment)
+      ? data.character.equipment
+      : {}
+    this.equipment = {
+      processor: this.sanitizeModule(equipment.processor),
+      antenna: this.sanitizeModule(equipment.antenna),
+      firewall: this.sanitizeModule(equipment.firewall),
+    }
+    this.inventory = (Array.isArray(data.character.inventory) ? data.character.inventory : [])
+      .map((entry) => this.sanitizeModule(entry))
+      .filter((entry): entry is ModuleItem => entry !== null)
+    this.talentRanks = isRecord(data.talents) ? { ...data.talents } : {}
+    this.talentBonuses = computeTalentBonuses(this.talentRanks)
+    this.talentResets = Math.max(0, Math.floor(this.safeNumber(data.talentResets, 0)))
+
+    this.seed = this.safeNumber(data.grid.seed, this.seed)
+    const radius = Math.max(1, Math.min(GRID_RADIUS, Math.floor(this.safeNumber(data.grid.radius, GRID_RADIUS))))
+    this.grid = new HexGrid(radius, this.seed, this.prestigeState.tier)
+    for (const key of data.grid.revealed) {
+      if (typeof key === 'string') this.grid.reveal(key)
+    }
+    for (const [key, ice] of Object.entries(data.grid.ice)) {
+      const tile = this.grid.get(key)
+      if (
+        tile &&
+        ice &&
+        typeof ice === 'object' &&
+        Number.isFinite(ice.hp) &&
+        typeof ice.kind === 'string'
+      ) {
+        tile.ice = { ...ice }
+      }
+    }
+
+    this.killedKinds = new Set(
+      (Array.isArray(data.killedKinds) ? data.killedKinds : []).filter(
+        (kind): kind is IceKind => kind === 'sentinelle' || kind === 'brouilleur' || kind === 'traceur',
+      ),
+    )
+    this.kills = Math.max(0, Math.floor(this.safeNumber(data.kills, 0)))
+    this.moduleSerial = Math.max(0, Math.floor(this.safeNumber(data.moduleSerial, 0)))
+    this.pulsesSent = Math.max(0, Math.floor(this.safeNumber(data.pulsesSent, 0)))
+    this.elapsed = Math.max(0, this.safeNumber(data.elapsed, 0))
+
+    this.trust = this.safeNumber(data.story.trust, 0)
+    this.storyChoices = (Array.isArray(data.story.choices) ? data.story.choices : []).filter(
+      (choice): choice is string => typeof choice === 'string',
+    )
+    this.storySeen = new Set(
+      (Array.isArray(data.story.seen) ? data.story.seen : []).filter(
+        (key): key is string => typeof key === 'string',
+      ),
+    )
+    this.finalSeen = Boolean(data.story.finalSeen)
+    this.finalQueued = false
+    this.storyQueue = []
+    this.malus = null
+    this.targetKey = null
+    this.storyTimer = 0
+
+    this.recomputeCharacter(true)
+    this.integrity = this.stats.integrite
+    this.recomputeProduction()
+    this.activeRing = this.computeActiveRing()
+    this.recomputeFrontier()
+  }
+
+  private safeLevel(value: unknown): number {
+    return typeof value === 'number' && Number.isFinite(value)
+      ? Math.max(0, Math.floor(value))
+      : 0
+  }
+
+  private safeNumber(value: unknown, fallback: number): number {
+    return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+  }
+
+  /** Un module importé peut être malformé : on le répare ou on l'écarte. */
+  private sanitizeModule(value: unknown): ModuleItem | null {
+    if (!value || typeof value !== 'object') return null
+    const raw = value as Record<string, unknown>
+    if (typeof raw.id !== 'string' || typeof raw.name !== 'string') return null
+    if (!MODULE_SLOTS.includes(raw.slot as ModuleSlot)) return null
+    if (
+      raw.rarity !== 'common' &&
+      raw.rarity !== 'rare' &&
+      raw.rarity !== 'epic' &&
+      raw.rarity !== 'legendary'
+    ) {
+      return null
+    }
+    if (!Array.isArray(raw.affixes)) return null
+
+    const affixes: ModuleAffix[] = []
+    for (const entry of raw.affixes) {
+      if (!entry || typeof entry !== 'object') continue
+      const affix = entry as Record<string, unknown>
+      if (typeof affix.stat !== 'string' || !(affix.stat in AFFIXES)) continue
+      if (typeof affix.value !== 'number' || !Number.isFinite(affix.value)) continue
+      affixes.push({ stat: affix.stat as AffixStat, value: affix.value })
+    }
+
+    return {
+      id: raw.id,
+      name: raw.name,
+      slot: raw.slot as ModuleSlot,
+      rarity: raw.rarity as Rarity,
+      level: this.safeNumber(raw.level, 1),
+      affixes,
+      power: this.safeNumber(raw.power, 0),
+    }
+  }
+
+  /** Gains hors-ligne : plafonnés à 8 h, sans combat ni événement. */
+  private applyOfflineGains(savedAt: number): void {
+    const realSeconds = Math.max(0, (Date.now() - savedAt) / 1000)
+    if (realSeconds < 60) return
+    const seconds = Math.min(SaveSystem.OFFLINE_CAP_SECONDS, realSeconds)
+    const efficiency = Math.min(0.6, 0.35 + this.rootBonuses.offlinePct / 100)
+    const gain = this.effectivePerSecond.mul(seconds * efficiency)
+    if (gain.gt(0)) {
+      this.telemetry = this.telemetry.add(gain)
+      this.lifetimeTelemetry = this.lifetimeTelemetry.add(gain)
+    }
+    this.reconnect = {
+      seconds,
+      realSeconds,
+      capped: realSeconds > SaveSystem.OFFLINE_CAP_SECONDS,
+      gain,
+      efficiency,
+    }
+  }
+
+  private toSaveData(): SaveSystem.SaveData {
+    const revealed: string[] = []
+    const ice: SaveSystem.SaveGrid['ice'] = {}
+    for (const tile of this.grid.list()) {
+      if (tile.revealed) revealed.push(tile.key)
+      if (tile.ice) ice[tile.key] = { ...tile.ice }
+    }
+
+    return {
+      telemetry: this.telemetry,
+      lifetimeTelemetry: this.lifetimeTelemetry,
+      levels: { ...this.levels },
+      character: {
+        level: this.level,
+        xp: this.xp,
+        equipment: this.equipment,
+        inventory: this.inventory,
+      },
+      talents: { ...this.talentRanks },
+      talentResets: this.talentResets,
+      grid: { seed: this.grid.seed, radius: this.grid.radius, revealed, ice },
+      killedKinds: [...this.killedKinds],
+      activeRing: this.activeRing,
+      kills: this.kills,
+      moduleSerial: this.moduleSerial,
+      pulsesSent: this.pulsesSent,
+      elapsed: this.elapsed,
+      story: {
+        trust: this.trust,
+        choices: [...this.storyChoices],
+        seen: [...this.storySeen],
+        finalSeen: this.finalSeen,
+      },
+      prestige: {
+        rootKeys: this.prestigeState.rootKeys,
+        tier: this.prestigeState.tier,
+        upgrades: { ...this.prestigeState.upgrades },
+        runs: this.prestigeState.runs,
+        bestRing: this.records.bestRing,
+        bestLevel: this.records.bestLevel,
+      },
+    }
+  }
+
   start(): void {
-    if (this.timer !== null) return
-    this.lastFrame = now()
-    this.timer = setInterval(() => this.frame(), TICK_MS)
+    if (this.timer === null) {
+      this.lastFrame = now()
+      this.timer = setInterval(() => this.frame(), TICK_MS)
+    }
+    if (this.saveTimer === null) {
+      this.saveTimer = setInterval(() => this.saveNow(), 10_000)
+    }
   }
 
   stop(): void {
-    if (this.timer === null) return
-    clearInterval(this.timer)
-    this.timer = null
+    if (this.timer !== null) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
+    if (this.saveTimer !== null) {
+      clearInterval(this.saveTimer)
+      this.saveTimer = null
+    }
   }
 
   private get targetTile(): HexTile | null {
@@ -1049,7 +1621,10 @@ export class GameEngine {
       ring: tile.ring,
       boss: ice.boss,
       rng: this.lootRng,
-      luckPct: this.talentBonuses.lootLuckPct,
+      luckPct:
+        this.talentBonuses.lootLuckPct +
+        this.rootBonuses.lootLuckPct +
+        this.tierEffects.lootPct,
     })
     this.receiveModule(module)
     this.killedKinds.add(ice.kind)
@@ -1066,7 +1641,8 @@ export class GameEngine {
   }
 
   private gainXp(amount: number): void {
-    this.xp += amount * (1 + this.talentBonuses.xpPct / 100)
+    this.xp +=
+      amount * (1 + (this.talentBonuses.xpPct + this.rootBonuses.xpPct) / 100)
     let gained = 0
     while (this.xp >= levelXpCost(this.level)) {
       this.xp -= levelXpCost(this.level)
@@ -1165,14 +1741,19 @@ export class GameEngine {
 
   private refreshDerived(): void {
     this.pulseInterval = autoPulseInterval(this.levels.frequency)
-    this.multiplier = productionMultiplier(this.levels.bandwidth).mul(
-      1 + this.stats.telemetryPct / 100,
-    )
+    this.multiplier = productionMultiplier(this.levels.bandwidth)
+      .mul(1 + this.stats.telemetryPct / 100)
+      .mul(1 + this.rootBonuses.nodeYieldPct / 100)
+      .mul(this.tierEffects.yield)
   }
 
   private recomputeCharacter(heal = false): void {
     const previousMax = this.stats.integrite
-    const next = computeCharacter(this.level, this.equipment, this.talentBonuses)
+    const next = computeCharacter(this.level, this.equipment, this.talentBonuses, {
+      puissancePct: this.rootBonuses.powerPct,
+      cadencePct: this.rootBonuses.cadencePct,
+      integrityPct: this.rootBonuses.integrityPct,
+    })
     this.stats = next
     if (heal && next.integrite > previousMax) {
       this.integrity = Math.min(

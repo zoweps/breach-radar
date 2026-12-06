@@ -36,6 +36,19 @@ export function emptyEquipment(): Equipment {
   return { processor: null, antenna: null, firewall: null }
 }
 
+/** Bonus permanents du prestige (appliqués à tous les calculs du Terminal). */
+export interface PermanentBonuses {
+  puissancePct: number
+  cadencePct: number
+  integrityPct: number
+}
+
+export const ZERO_PERMANENT_BONUSES: PermanentBonuses = {
+  puissancePct: 0,
+  cadencePct: 0,
+  integrityPct: 0,
+}
+
 export interface CharacterStats {
   puissance: number
   cadence: number
@@ -66,6 +79,7 @@ export function computeCharacter(
   level: number,
   equipment: Equipment,
   talents: TalentBonuses = ZERO_TALENT_BONUSES,
+  permanent: PermanentBonuses = ZERO_PERMANENT_BONUSES,
 ): CharacterStats {
   const bonuses: Record<AffixStat, number> = {
     puissance: 0,
@@ -90,15 +104,18 @@ export function computeCharacter(
   const puissance =
     (BASE_STATS.puissance + LEVEL_GROWTH.puissance * steps + bonuses.puissance) *
     (1 + bonuses.puissancePct / 100) *
-    (1 + talents.puissancePct / 100)
+    (1 + talents.puissancePct / 100) *
+    (1 + permanent.puissancePct / 100)
   const cadence =
     (BASE_STATS.cadence + LEVEL_GROWTH.cadence * steps) *
     (1 + bonuses.cadencePct / 100) *
-    (1 + talents.cadencePct / 100)
+    (1 + talents.cadencePct / 100) *
+    (1 + permanent.cadencePct / 100)
   const furtivite = BASE_STATS.furtivite + LEVEL_GROWTH.furtivite * steps + bonuses.furtivite
   const integrite = Math.round(
     (BASE_STATS.integrite + LEVEL_GROWTH.integrite * steps + bonuses.integrite) *
-      (1 + talents.integrityPct / 100),
+      (1 + talents.integrityPct / 100) *
+      (1 + permanent.integrityPct / 100),
   )
   const critPct = Math.min(0.75, CRIT_BASE + bonuses.critPct / 100 + talents.critPct)
   const critMult = CRIT_MULT_BASE + bonuses.critDamagePct / 100 + talents.critDamagePct / 100
