@@ -1,4 +1,5 @@
 import {
+  MODULE_SPECIALS,
   RARITIES,
   RARITY_ORDER,
   SLOT_DEFINITIONS,
@@ -121,8 +122,18 @@ export function LoadoutPanel() {
                   ))}
                 </p>
 
+                {item.special && (
+                  <p className="mt-1 text-[11px] leading-snug" style={{ color }}>
+                    ◈ {MODULE_SPECIALS[item.special].label} ·{' '}
+                    <span className="text-mute">{MODULE_SPECIALS[item.special].description}</span>
+                  </p>
+                )}
+
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] tabular-nums">
                   {deltas.length === 0 && <span className="text-dim">≈ équivalent</span>}
+                  {item.special && character.equipment[item.slot]?.special !== item.special && (
+                    <span className="text-phos">＋ {MODULE_SPECIALS[item.special].label}</span>
+                  )}
                   {deltas.map((row) => (
                     <span key={row.key} className={row.delta > 0 ? 'text-phos' : 'text-danger'}>
                       {row.delta > 0 ? '▲' : '▼'} {row.label}{' '}

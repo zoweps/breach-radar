@@ -47,6 +47,12 @@ export type TalentId =
   | 'poly_mimetisme'
   | 'poly_sonde'
   | 'poly_recyclage'
+  | 'brute_surcharge'
+  | 'brute_recharge'
+  | 'furtif_brouillage'
+  | 'furtif_etouffoir'
+  | 'poly_scan_profond'
+  | 'poly_scan_eco'
 
 /** Bonus cumulés apportés par les talents. Tous les champs sont numériques. */
 export interface TalentBonuses {
@@ -78,6 +84,18 @@ export interface TalentBonuses {
   mimeticPct: number
   /** Hexagones supplémentaires révélés par une sonde ciblée. */
   scanBonus: number
+  /** Dégâts supplémentaires du tir chargé par SURCHARGE, en %. */
+  surgePowerPct: number
+  /** Réduction de la recharge de toutes les compétences, en %. */
+  skillCooldownPct: number
+  /** Secondes ajoutées à la durée de BROUILLAGE. */
+  jamDurationBonus: number
+  /** Réduction du coût en intégrité de BROUILLAGE, en %. */
+  jamIntegrityCostPct: number
+  /** Hexagones supplémentaires révélés par SCAN PROFOND. */
+  deepScanBonus: number
+  /** Réduction du coût en Télémétrie de SCAN PROFOND, en %. */
+  deepScanCostPct: number
 }
 
 export const ZERO_TALENT_BONUSES: TalentBonuses = {
@@ -99,6 +117,12 @@ export const ZERO_TALENT_BONUSES: TalentBonuses = {
   lootLuckPct: 0,
   mimeticPct: 0,
   scanBonus: 0,
+  surgePowerPct: 0,
+  skillCooldownPct: 0,
+  jamDurationBonus: 0,
+  jamIntegrityCostPct: 0,
+  deepScanBonus: 0,
+  deepScanCostPct: 0,
 }
 
 export type TalentRanks = Partial<Record<TalentId, number>>
@@ -207,6 +231,26 @@ const BRUTE_TALENTS: readonly TalentDefinition[] = [
     requires: 'brute_breche',
     perRank: { cadencePct: 6 },
   },
+  {
+    id: 'brute_surcharge',
+    branch: 'brute',
+    name: 'Condensateur lourd',
+    icon: 'flame',
+    description: 'La Surcharge stocke plus de charge avant de lâcher.',
+    maxRank: 3,
+    requires: 'brute_impacts',
+    perRank: { surgePowerPct: 18 },
+  },
+  {
+    id: 'brute_recharge',
+    branch: 'brute',
+    name: 'Boucle de retour',
+    icon: 'refresh',
+    description: 'Les compétences reviennent plus vite en ligne.',
+    maxRank: 3,
+    requires: 'brute_surcharge',
+    perRank: { skillCooldownPct: 8 },
+  },
 ]
 
 const FURTIF_TALENTS: readonly TalentDefinition[] = [
@@ -269,6 +313,26 @@ const FURTIF_TALENTS: readonly TalentDefinition[] = [
     maxRank: 3,
     requires: 'furtif_coque',
     perRank: { enemyDamagePct: 8 },
+  },
+  {
+    id: 'furtif_brouillage',
+    branch: 'furtif',
+    name: 'Brouilleur longue portée',
+    icon: 'volume-x',
+    description: 'Le Brouillage tient plus longtemps.',
+    maxRank: 3,
+    requires: 'furtif_silence',
+    perRank: { jamDurationBonus: 1.2 },
+  },
+  {
+    id: 'furtif_etouffoir',
+    branch: 'furtif',
+    name: 'Étouffoir',
+    icon: 'snowflake',
+    description: 'Brouiller coûte moins d’intégrité au Terminal.',
+    maxRank: 3,
+    requires: 'furtif_brouillage',
+    perRank: { jamIntegrityCostPct: 15 },
   },
 ]
 
@@ -333,6 +397,26 @@ const POLY_TALENTS: readonly TalentDefinition[] = [
     requires: 'poly_sonde',
     perRank: { probeCooldownPct: 7 },
   },
+  {
+    id: 'poly_scan_profond',
+    branch: 'poly',
+    name: 'Balayage profond',
+    icon: 'scan-line',
+    description: 'Le Scan profond couvre un hexagone de plus par rang.',
+    maxRank: 3,
+    requires: 'poly_rendement',
+    perRank: { deepScanBonus: 1 },
+  },
+  {
+    id: 'poly_scan_eco',
+    branch: 'poly',
+    name: 'Balayage économe',
+    icon: 'radar',
+    description: 'Le Scan profond consomme moins de Télémétrie.',
+    maxRank: 3,
+    requires: 'poly_scan_profond',
+    perRank: { deepScanCostPct: 12 },
+  },
 ]
 
 export const TALENT_ORDER: readonly TalentId[] = [
@@ -374,6 +458,12 @@ const EFFECT_FORMAT: Record<keyof TalentBonuses, (value: number) => string> = {
   lootLuckPct: (value) => `+${round(value)} % rareté du butin`,
   mimeticPct: (value) => `+${round(value)} % contre les ICE déjà vaincus`,
   scanBonus: (value) => `+${round(value)} hex par sonde`,
+  surgePowerPct: (value) => `+${round(value)} % dégâts de surcharge`,
+  skillCooldownPct: (value) => `−${round(value)} % recharge des compétences`,
+  jamDurationBonus: (value) => `+${round(value, 1)} s de brouillage`,
+  jamIntegrityCostPct: (value) => `−${round(value)} % coût intégrité du brouillage`,
+  deepScanBonus: (value) => `+${round(value)} hex au scan profond`,
+  deepScanCostPct: (value) => `−${round(value)} % coût du scan profond`,
 }
 
 /** Effets cumulés d’un talent à un rang donné, en clair. */
@@ -396,6 +486,9 @@ export function computeTalentBonuses(ranks: TalentRanks): TalentBonuses {
   bonuses.critPct = Math.min(0.4, bonuses.critPct)
   bonuses.scanCostPct = Math.min(70, bonuses.scanCostPct)
   bonuses.lootLuckPct = Math.min(300, bonuses.lootLuckPct)
+  bonuses.skillCooldownPct = Math.min(45, bonuses.skillCooldownPct)
+  bonuses.jamIntegrityCostPct = Math.min(60, bonuses.jamIntegrityCostPct)
+  bonuses.deepScanCostPct = Math.min(60, bonuses.deepScanCostPct)
   return bonuses
 }
 

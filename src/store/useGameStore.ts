@@ -3,12 +3,16 @@ import { GameEngine, type EngineSnapshot } from '../engine/GameEngine'
 import type { UpgradeId } from '../data/upgrades'
 import type { TalentId } from '../data/talents'
 import type { RootUpgradeId } from '../data/prestige'
+import type { SkillId } from '../data/skills'
+import type { CacheRewardId } from '../data/nodes'
 
 interface GameStoreState {
   snapshot: EngineSnapshot
   scanTile: (key: string) => boolean
   buyUpgrade: (id: UpgradeId) => boolean
   probeIce: (key: string) => boolean
+  useSkill: (id: SkillId) => boolean
+  resolveCache: (reward: CacheRewardId) => boolean
   equipModule: (id: string) => boolean
   scrapModule: (id: string) => boolean
   buyTalent: (id: TalentId) => boolean
@@ -38,6 +42,8 @@ export const useGameStore = create<GameStoreState>()(() => ({
   scanTile: (key: string) => engine.scanTile(key),
   buyUpgrade: (id: UpgradeId) => engine.buyUpgrade(id),
   probeIce: (key: string) => engine.probeIce(key),
+  useSkill: (id: SkillId) => engine.useSkill(id),
+  resolveCache: (reward: CacheRewardId) => engine.resolveCache(reward),
   equipModule: (id: string) => engine.equipModule(id),
   scrapModule: (id: string) => engine.scrapModule(id),
   buyTalent: (id: TalentId) => engine.buyTalent(id),

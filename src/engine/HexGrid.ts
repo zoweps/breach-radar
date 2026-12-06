@@ -147,12 +147,18 @@ function hash2d(q: number, r: number, seed: number): number {
 }
 
 const EMPTY_ZONE_RATIO = 0.14
-const RELAY_RATIO = 0.82
+const RELAY_RATIO = 0.78
+const DATACORE_RATIO = 0.94
 
+/**
+ * Répartition des nœuds : la Cache de données est rare (6 %) et remplace un
+ * serveur, jamais une case vide : la densité de nœuds reste stable.
+ */
 function rollNodeKind(roll: number): NodeKind | null {
   if (roll < EMPTY_ZONE_RATIO) return null
   if (roll < RELAY_RATIO) return 'relay'
-  return 'datacore'
+  if (roll < DATACORE_RATIO) return 'datacore'
+  return 'cache'
 }
 
 /**

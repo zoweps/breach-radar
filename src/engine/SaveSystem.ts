@@ -1,7 +1,7 @@
 import Decimal from 'break_eternity.js'
 import type { Equipment } from '../data/character'
 import type { IceKind, IceState } from '../data/enemies'
-import type { ModuleItem } from '../data/modules'
+import { isModuleSpecial, type ModuleItem } from '../data/modules'
 import type { RootUpgradeRanks } from '../data/prestige'
 import type { TalentRanks } from '../data/talents'
 
@@ -10,15 +10,21 @@ import type { TalentRanks } from '../data/talents'
  * - Les Decimal de break_eternity sont encodés avec un marqueur `$dec`.
  * - Une version inconnue ou un JSON illisible est conservé en clé de secours
  *   avant de repartir de zéro, pour ne jamais perdre les données du joueur.
+ * - Les sauvegardes v1 (prestige / hors-ligne) sont migrées à la lecture :
+ *   compétences, caches réclamées, effets spéciaux de modules et champs de
+ *   comportement des ICE sont complétés avec leurs valeurs par défaut.
  */
 
-export const SAVE_VERSION = 1
-export const SAVE_KEY = 'breach-radar:save:v1'
+export const SAVE_VERSION = 2
+export const SAVE_KEY = 'breach-radar:save:v2'
+/** Clés des versions précédentes, encore lues (puis migrées) une fois. */
+export const LEGACY_SAVE_KEYS: readonly string[] = ['breach-radar:save:v1']
 export const BACKUP_KEY = 'breach-radar:save:backup'
 /** Plafond des gains hors-ligne : 8 heures. */
 export const OFFLINE_CAP_SECONDS = 8 * 60 * 60
 
 const DECIMAL_KEY = '$dec'
+const ALL_SAVE_KEYS = [SAVE_KEY, ...LEGACY_SAVE_KEYS]
 
 export interface SaveGrid {
   seed: number
@@ -26,6 +32,8 @@ export interface SaveGrid {
   revealed: string[]
   /** Tous les ICE (vivants et morts), pour conserver les anneaux terminés. */
   ice: Record<string, IceState>
+  /** Caches de données déjà ouvertes. */
+  cacheClaimed: string[]
 }
 
 export interface SaveCharacter {
@@ -33,6 +41,11 @@ export interface SaveCharacter {
   xp: number
   equipment: Equipment
   inventory: ModuleItem[]
+}
+
+export interface SaveSkills {
+  /** Recharges restantes, en secondes, par compétence. */
+  cooldowns: Record<string, number>
 }
 
 export interface SaveStory {
@@ -56,6 +69,7 @@ export interface SaveData {
   lifetimeTelemetry: Decimal
   levels: Record<string, number>
   character: SaveCharacter
+  skills: SaveSkills
   talents: TalentRanks
   talentResets: number
   grid: SaveGrid
@@ -120,6 +134,50 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
+/** Complète un module v1 avec son effet spécial (aucun à l'époque). */
+function migrateModule(value: unknown): void {
+  if (!isRecord(value)) return
+  if (!isModuleSpecial(value.special)) value.special = null
+}
+
+function migrateModules(container: unknown): void {
+  if (!isRecord(container)) return
+  migrateModule(container.processor)
+  migrateModule(container.antenna)
+  migrateModule(container.firewall)
+}
+
+/** v1 → v2 : compétences, caches, spécials de modules, champs d'ICE. */
+function migrateData(data: Record<string, unknown>, fromVersion: number): void {
+  if (fromVersion < 2) {
+    if (!isRecord(data.skills)) data.skills = { cooldowns: {} }
+    const character = data.character
+    if (isRecord(character)) {
+      migrateModules(character.equipment)
+      if (Array.isArray(character.inventory)) {
+        for (const item of character.inventory) migrateModule(item)
+      }
+    }
+    const grid = data.grid
+    if (isRecord(grid)) {
+      if (!Array.isArray(grid.cacheClaimed)) grid.cacheClaimed = []
+      if (isRecord(grid.ice)) {
+        for (const ice of Object.values(grid.ice)) {
+          if (!isRecord(ice)) continue
+          if (typeof ice.phase !== 'number') ice.phase = 1
+          if (typeof ice.regenIdle !== 'number') ice.regenIdle = 0
+          if (typeof ice.abilityTimer !== 'number') ice.abilityTimer = 0
+        }
+      }
+    }
+  }
+
+  // Filet de sécurité pour toute sauvegarde v2 écrite à la main.
+  if (!isRecord(data.skills)) data.skills = { cooldowns: {} }
+  const grid = data.grid
+  if (isRecord(grid) && !Array.isArray(grid.cacheClaimed)) grid.cacheClaimed = []
+}
+
 /** Validation structurelle minimale : mieux vaut refuser que planter. */
 function isSaveData(value: unknown): value is SaveData {
   if (!isRecord(value)) return false
@@ -129,12 +187,14 @@ function isSaveData(value: unknown): value is SaveData {
   if (!isRecord(value.character)) return false
   if (!isRecord(value.character.equipment)) return false
   if (!Array.isArray(value.character.inventory)) return false
+  if (!isRecord(value.skills)) return false
   if (!isRecord(value.talents)) return false
   if (!isRecord(value.grid)) return false
   if (typeof value.grid.seed !== 'number') return false
   if (typeof value.grid.radius !== 'number') return false
   if (!Array.isArray(value.grid.revealed)) return false
   if (!isRecord(value.grid.ice)) return false
+  if (!Array.isArray(value.grid.cacheClaimed)) return false
   if (!isRecord(value.story)) return false
   if (!isRecord(value.prestige)) return false
   if (typeof value.prestige.rootKeys !== 'number') return false
@@ -175,17 +235,28 @@ export function parseSaveText(raw: string): LoadResult {
     return { status: 'corrupt', reason: 'structure inconnue', backedUp }
   }
 
-  if (parsed.version !== SAVE_VERSION) {
+  if (parsed.version < 1) {
+    const backedUp = backupCorrupt(raw)
+    return { status: 'corrupt', reason: `version ${parsed.version} inconnue`, backedUp }
+  }
+
+  if (parsed.version > SAVE_VERSION) {
     const backedUp = backupCorrupt(raw)
     return {
       status: 'corrupt',
-      reason: `version ${parsed.version} non prise en charge`,
+      reason: `version ${parsed.version} plus récente que le moteur`,
       backedUp,
     }
   }
 
-  const data = decodeValue(parsed.data)
-  if (!isSaveData(data)) {
+  const decoded = decodeValue(parsed.data)
+  if (!isRecord(decoded)) {
+    const backedUp = backupCorrupt(raw)
+    return { status: 'corrupt', reason: 'données incomplètes', backedUp }
+  }
+  migrateData(decoded, parsed.version)
+
+  if (!isSaveData(decoded)) {
     const backedUp = backupCorrupt(raw)
     return { status: 'corrupt', reason: 'données incomplètes', backedUp }
   }
@@ -195,7 +266,7 @@ export function parseSaveText(raw: string): LoadResult {
     save: {
       version: SAVE_VERSION,
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
-      data,
+      data: decoded,
     },
   }
 }
@@ -203,14 +274,24 @@ export function parseSaveText(raw: string): LoadResult {
 export function readSave(): LoadResult {
   const store = storage()
   if (!store) return { status: 'fresh' }
-  let raw: string | null = null
-  try {
-    raw = store.getItem(SAVE_KEY)
-  } catch {
-    return { status: 'fresh' }
+
+  for (const key of ALL_SAVE_KEYS) {
+    let raw: string | null = null
+    try {
+      raw = store.getItem(key)
+    } catch {
+      return { status: 'fresh' }
+    }
+    if (!raw) continue
+    const result = parseSaveText(raw)
+    if (result.status === 'restored') {
+      // Une sauvegarde migrée est réécrite au format courant dès maintenant.
+      if (key !== SAVE_KEY) writeSave(result.save.data, result.save.savedAt)
+      return result
+    }
+    return result
   }
-  if (!raw) return { status: 'fresh' }
-  return parseSaveText(raw)
+  return { status: 'fresh' }
 }
 
 export function writeSave(data: SaveData, savedAt = Date.now()): boolean {
@@ -232,10 +313,12 @@ export function exportText(data: SaveData, savedAt = Date.now()): string {
 }
 
 export function deleteStoredSave(): void {
-  try {
-    storage()?.removeItem(SAVE_KEY)
-  } catch {
-    // Stockage indisponible : rien à supprimer.
+  for (const key of ALL_SAVE_KEYS) {
+    try {
+      storage()?.removeItem(key)
+    } catch {
+      // Stockage indisponible : rien à supprimer.
+    }
   }
 }
 

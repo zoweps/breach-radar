@@ -7,11 +7,14 @@ import { axialToPixel, gridPixelBounds, hexPolygonPoints } from '../engine/HexGr
 import type { RingView } from '../engine/GameEngine'
 import { formatDecimal } from '../engine/format'
 import { useGameStore } from '../store/useGameStore'
+import { SkillBar } from './SkillBar'
 
 const HEX_SIZE = 26
 const HEX_POINTS = hexPolygonPoints(HEX_SIZE, 1.5)
 const EMBER = '#ff9a6b'
 const ZOOM_PADDING = HEX_SIZE * 0.6
+/** Liseré intérieur des hexagones en grappe. */
+const CLUSTER_POINTS = hexPolygonPoints(HEX_SIZE, 6)
 
 type ViewBox = [number, number, number, number]
 
@@ -59,6 +62,74 @@ function useSmoothViewBox(target: ViewBox): ViewBox {
   return box
 }
 
+/** Glyphe propre à chaque archétype d'ICE, teinté par sa couleur. */
+function IceGlyph({ kind, color }: { kind: IceKind | null; color: string }) {
+  if (kind === 'regenerateur') {
+    return (
+      <>
+        <circle r="7.5" fill="none" stroke={color} strokeWidth="1.2" />
+        <path d="M0 -4 V4 M-4 0 H4" fill="none" stroke={color} strokeWidth="1.4" />
+      </>
+    )
+  }
+  if (kind === 'verrouilleur') {
+    return (
+      <>
+        <rect x="-6" y="-2" width="12" height="9" fill="none" stroke={color} strokeWidth="1.2" />
+        <path
+          d="M-3.5 -2 V-5 A3.5 3.5 0 0 1 3.5 -5 V-2"
+          fill="none"
+          stroke={color}
+          strokeWidth="1.2"
+        />
+      </>
+    )
+  }
+  if (kind === 'essaimeur') {
+    return (
+      <>
+        <circle cx="0" cy="-6" r="2.4" fill={color} />
+        <circle cx="-5" cy="3" r="2.4" fill={color} />
+        <circle cx="5" cy="3" r="2.4" fill={color} />
+      </>
+    )
+  }
+  if (kind === 'brouilleur') {
+    return (
+      <path
+        d="M-7 -5 L-1 0 L-7 5 M1 -5 L7 0 L1 5"
+        fill="none"
+        stroke={color}
+        strokeWidth="1.3"
+      />
+    )
+  }
+  if (kind === 'traceur') {
+    return (
+      <>
+        <circle r="5.5" fill="none" stroke={color} strokeWidth="1.2" />
+        <path
+          d="M0 -9 V-4 M0 4 V9 M-9 0 H-4 M4 0 H9"
+          stroke={color}
+          strokeWidth="1.2"
+        />
+      </>
+    )
+  }
+  return (
+    <>
+      <path
+        d="M0 -9 L7.5 -4.5 V2.5 L0 9 L-7.5 2.5 V-4.5 Z"
+        fill="none"
+        stroke={color}
+        strokeWidth="1.2"
+        opacity="0.9"
+      />
+      <path d="M0 -4 V3 M-3 -0.5 H3" fill="none" stroke={color} strokeWidth="1" />
+    </>
+  )
+}
+
 interface HexCellProps {
   tileKey: string
   q: number
@@ -78,6 +149,10 @@ interface HexCellProps {
   iceKind: IceKind | null
   iceName: string
   iceAhead: boolean
+  iceColor: string
+  deepKind: IceKind | null
+  cluster: number
+  cacheClaimed: boolean
   onSelect: (key: string) => void
   onScan: (key: string) => void
 }
@@ -105,6 +180,10 @@ const HexCell = memo(function HexCell({
   iceKind,
   iceName,
   iceAhead,
+  iceColor,
+  deepKind,
+  cluster,
+  cacheClaimed,
   onSelect,
   onScan,
 }: HexCellProps) {
@@ -122,16 +201,21 @@ const HexCell = memo(function HexCell({
   if (targeted) classes.push('hex-targeted')
   else if (selected) classes.push('hex-selected')
 
+  const clusterLabel = cluster > 0 ? ` · grappe +${cluster}` : ''
   const title = hasIce
     ? `${iceName} · ${iceKind ? ICE_DEFINITIONS[iceKind].label : 'ICE'} · ${iceHp}/${iceMaxHp} PV`
     : revealed
       ? kind
-        ? `${NODE_DEFINITIONS[kind].label} · +${productionLabel} T/s · anneau ${ring}`
+        ? kind === 'cache'
+          ? `Cache de données · ${cacheClaimed ? 'coffre ouvert' : 'coffre scellé'} · anneau ${ring}`
+          : `${NODE_DEFINITIONS[kind].label} · +${productionLabel} T/s${clusterLabel} · anneau ${ring}`
         : `Secteur vide · anneau ${ring}`
       : frontier
-        ? iceAhead
-          ? `Signature ICE détectée · sonde ◈ ${scanCostLabel} T`
-          : `Sonde ciblée · ◈ ${scanCostLabel} T`
+        ? deepKind
+          ? `Signature ${ICE_DEFINITIONS[deepKind].label} · sonde ◈ ${scanCostLabel} T`
+          : iceAhead
+            ? `Signature ICE détectée · sonde ◈ ${scanCostLabel} T`
+            : `Sonde ciblée · ◈ ${scanCostLabel} T`
         : 'Hors portée de sonde'
 
   const clickable = revealed || frontier
@@ -152,27 +236,20 @@ const HexCell = memo(function HexCell({
         <g pointerEvents="none">
           {hasIce && (
             <>
-              <path
-                d="M0 -9 L7.5 -4.5 V2.5 L0 9 L-7.5 2.5 V-4.5 Z"
-                fill="none"
-                stroke={EMBER}
-                strokeWidth="1.2"
-                opacity="0.9"
-              />
-              <path d="M0 -4 V3 M-3 -0.5 H3" fill="none" stroke={EMBER} strokeWidth="1" />
+              <IceGlyph kind={iceKind} color={iceColor} />
               <rect x="-11" y={HEX_SIZE - 9} width="22" height="3.4" fill="#180d08" />
               <rect
                 x="-10.6"
                 y={HEX_SIZE - 8.6}
                 width={(21.2 * hpRatio).toFixed(1)}
                 height="2.6"
-                fill={EMBER}
+                fill={iceColor}
               />
               {iceBoss && (
                 <circle
                   r={HEX_SIZE * 0.72}
                   fill="none"
-                  stroke={EMBER}
+                  stroke={iceColor}
                   strokeWidth="0.8"
                   strokeDasharray="2 3"
                   opacity="0.6"
@@ -210,6 +287,25 @@ const HexCell = memo(function HexCell({
             </>
           )}
 
+          {revealed && !hasIce && kind === 'cache' && (
+            <g opacity={cacheClaimed ? 0.45 : 1}>
+              <rect
+                x="-7"
+                y="-6"
+                width="14"
+                height="12"
+                className="fill-none stroke-phos"
+                strokeWidth="1"
+              />
+              <path d="M-3 -6 V6" className="stroke-phos" strokeWidth="1" />
+              <circle cx="3" cy="0" r="1.6" className="fill-phos" />
+            </g>
+          )}
+
+          {revealed && !hasIce && cluster > 0 && (
+            <polygon points={CLUSTER_POINTS} className="hex-cluster" />
+          )}
+
           {!revealed && frontier && iceAhead && (
             <path
               d="M0 -5.5 L5.5 4.5 H-5.5 Z"
@@ -225,6 +321,21 @@ const HexCell = memo(function HexCell({
               stroke={affordable ? 'rgba(107,255,142,0.8)' : 'rgba(107,255,142,0.3)'}
               strokeWidth="1"
             />
+          )}
+
+          {!revealed && frontier && deepKind && (
+            <text
+              textAnchor="middle"
+              y="13"
+              fontSize="7.5"
+              fill={ICE_DEFINITIONS[deepKind].color}
+              stroke="rgba(3,6,4,0.85)"
+              strokeWidth="1.6"
+              paintOrder="stroke"
+              style={{ letterSpacing: '0.06em' }}
+            >
+              {ICE_DEFINITIONS[deepKind].code}
+            </text>
           )}
 
           {selected && !targeted && (
@@ -578,6 +689,10 @@ export function RadarCanvas() {
                 iceKind={tile.ice?.kind ?? null}
                 iceName={tile.ice?.name ?? ''}
                 iceAhead={tile.iceAhead}
+                iceColor={tile.ice ? ICE_DEFINITIONS[tile.ice.kind].color : EMBER}
+                deepKind={tile.iceAheadKind}
+                cluster={tile.cluster}
+                cacheClaimed={tile.cacheClaimed}
                 onSelect={handleSelect}
                 onScan={handleScan}
               />
@@ -664,6 +779,9 @@ export function RadarCanvas() {
             <p>
               <span className="text-ember">◭</span> pare-feu
             </p>
+            <p>
+              <span className="text-phos">▣</span> cache
+            </p>
           </div>
 
           <div className="pointer-events-none absolute right-3 top-3 w-32 text-right">
@@ -696,6 +814,8 @@ export function RadarCanvas() {
         </div>
       </div>
 
+      <SkillBar compact />
+
       <footer className="flex min-h-[46px] items-center justify-between gap-3 border-t border-line px-3.5 py-1.5">
         {focusIce ? (
           <>
@@ -723,14 +843,21 @@ export function RadarCanvas() {
             <div className="min-w-0">
               <p className="text-[12px] uppercase tracking-[0.16em] text-mute">
                 {selectedDefinition.code} · annexe {selected.ring} · {selectedDefinition.label}
+                {selected.cluster > 0 ? ` · grappe +${selected.cluster}` : ''}
               </p>
               <p className="truncate text-[13px] text-mute">{selectedDefinition.description}</p>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-[16px] tabular-nums text-phos">
-                +{formatDecimal(selected.production)}
-                <span className="ml-1 text-[10px] text-dim">T/S</span>
-              </p>
+              {selected.kind === 'cache' ? (
+                <p className="text-[13px] uppercase tracking-[0.12em] text-phos">
+                  {selected.cacheClaimed ? 'coffre ouvert' : 'coffre scellé'}
+                </p>
+              ) : (
+                <p className="text-[16px] tabular-nums text-phos">
+                  +{formatDecimal(selected.production)}
+                  <span className="ml-1 text-[10px] text-dim">T/S</span>
+                </p>
+              )}
               <p className="text-[11px] uppercase tracking-[0.12em] text-mute">
                 rendement ×{formatDecimal(snapshot.rings[selected.ring].yieldMultiplier)}
               </p>

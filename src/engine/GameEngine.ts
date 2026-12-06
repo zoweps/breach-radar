@@ -2,7 +2,13 @@ import Decimal from 'break_eternity.js'
 import { GRID_RADIUS, MAX_RING, ringRevealCost, ringYieldMultiplier } from '../data/rings'
 import { HexGrid, mulberry32, type HexTile } from './HexGrid'
 import { autoPulse, targetedScan, type PulseResult } from './CombatAndScan'
-import { nodeProduction, type NodeKind } from '../data/nodes'
+import {
+  CLUSTER_BONUS_PER_NEIGHBOR,
+  CLUSTER_MAX_NEIGHBORS,
+  nodeProduction,
+  type CacheRewardId,
+  type NodeKind,
+} from '../data/nodes'
 import { generateModule } from './LootGenerator'
 import {
   computeCharacter,
@@ -11,17 +17,39 @@ import {
   type CharacterStats,
   type Equipment,
 } from '../data/character'
-import type { IceKind } from '../data/enemies'
+import {
+  REGEN_FRACTION,
+  REGEN_INTERVAL_SECONDS,
+  SPAWN_INTERVAL,
+  VERROU_INTERVAL,
+  createIceState,
+  isIceKind,
+  type IceKind,
+  type IceState,
+} from '../data/enemies'
 import {
   AFFIXES,
   MODULE_SLOTS,
+  MODULE_SPECIALS,
   RARITIES,
+  isModuleSpecial,
   type AffixStat,
   type ModuleAffix,
   type ModuleItem,
   type ModuleSlot,
+  type ModuleSpecial,
   type Rarity,
 } from '../data/modules'
+import {
+  DEEP_SCAN_HEXES,
+  DEEP_SCAN_SECONDS,
+  JAM_SECONDS,
+  OVERCHARGE_MULTIPLIER,
+  SKILLS,
+  SKILL_LOCK_SECONDS,
+  type SkillIcon,
+  type SkillId,
+} from '../data/skills'
 import {
   UPGRADES,
   UPGRADE_ORDER,
@@ -108,6 +136,12 @@ export interface TileView {
   ice: IceView | null
   /** Alerte : un ICE se cache derrière cette cellule de front. */
   iceAhead: boolean
+  /** Nombre de nœuds adjacents du même type (bonus de grappe). */
+  cluster: number
+  /** Cache de données déjà ouverte. */
+  cacheClaimed: boolean
+  /** Type d'ICE exposé par un scan profond (cellule de front). */
+  iceAheadKind: IceKind | null
 }
 
 export interface IceView {
@@ -123,6 +157,8 @@ export interface IceView {
   xp: number
   /** Remplissage de l'alerte de riposte (0 → 1). */
   alert: number
+  /** Phase de combat (2 = protocole de riposte d'un noyau). */
+  phase: number
 }
 
 export interface UpgradeView {
@@ -294,6 +330,38 @@ export interface CombatView {
   /** Hexagones du front verrouillés par un pare-feu. */
   blocked: number
   kills: number
+  /** Secondes restantes de verrouillage des compétences. */
+  skillLock: number
+}
+
+export type SkillBlockedBy = 'level' | 'lock' | 'cooldown' | 'cost' | null
+
+export interface SkillView {
+  id: SkillId
+  name: string
+  code: string
+  icon: SkillIcon
+  hotkey: string
+  unlocked: boolean
+  unlockLevel: number
+  /** Recharge totale de la compétence, en secondes. */
+  duration: number
+  /** Secondes restantes avant d'être de nouveau utilisable. */
+  remaining: number
+  /** Surcharge chargée ou Brouillage en cours. */
+  active: boolean
+  activeRemaining: number
+  ready: boolean
+  blockedBy: SkillBlockedBy
+  costLabel: string
+  affordable: boolean
+  detail: string
+}
+
+export interface CacheView {
+  key: string
+  ring: number
+  serial: number
 }
 
 /** Vue immuable consommée par Zustand et les composants React. */
@@ -326,6 +394,8 @@ export interface EngineSnapshot {
   talents: TalentsView
   story: StoryView
   prestige: PrestigeView
+  skills: Record<SkillId, SkillView>
+  cache: CacheView | null
   save: SaveView
   reconnect: ReconnectView | null
   tiles: TileView[]
@@ -455,6 +525,24 @@ export class GameEngine {
   private reconnect: ReconnectView | null = null
   private saveTimer: ReturnType<typeof setInterval> | null = null
 
+  // --- Compétences actives --------------------------------------------------
+  private skillCooldowns: Record<SkillId, number> = {
+    overcharge: 0,
+    jam: 0,
+    deepscan: 0,
+  }
+  private surgeArmed = false
+  private jamTimer = 0
+  private skillLock = 0
+  private deepScanTimer = 0
+  private reinforcementSerial = 0
+
+  // --- Caches de données et grappes ----------------------------------------
+  private cacheQueue: { key: string; serial: number }[] = []
+  private cacheClaimed = new Set<string>()
+  private cacheSerial = 0
+  private readonly clusterCounts = new Map<string, number>()
+
   constructor(options: EngineOptions = {}) {
     this.radius = options.radius ?? GRID_RADIUS
     this.seed = options.seed ?? Math.floor(Math.random() * 0x7fffffff)
@@ -524,6 +612,15 @@ export class GameEngine {
             ? this.iceView(tile, tile.ice, tile.key === targetKey)
             : null,
         iceAhead: !revealed && this.frontierKeys.has(tile.key) && tile.ice !== null,
+        cluster: this.clusterCounts.get(tile.key) ?? 0,
+        cacheClaimed: this.cacheClaimed.has(tile.key),
+        iceAheadKind:
+          !revealed &&
+          this.deepScanTimer > 0 &&
+          this.frontierKeys.has(tile.key) &&
+          tile.ice !== null
+            ? tile.ice.kind
+            : null,
       })
     }
 
@@ -585,6 +682,7 @@ export class GameEngine {
       probeCooldown: this.probeTimer,
       blocked,
       kills: this.kills,
+      skillLock: this.skillLock,
     }
 
     return {
@@ -633,6 +731,12 @@ export class GameEngine {
           : null,
       },
       prestige: this.prestigeView,
+      skills: {
+        overcharge: this.skillView('overcharge'),
+        jam: this.skillView('jam'),
+        deepscan: this.skillView('deepscan'),
+      },
+      cache: this.cacheView,
       save: { ...this.saveView },
       reconnect: this.reconnect,
       tiles,
@@ -672,7 +776,13 @@ export class GameEngine {
     const count = this.grid
       .ringCounts()
       .find((entry) => entry.ring === this.activeRing)
-    const cost = this.scanCostForRing(this.activeRing, count?.revealed ?? 0)
+    let cost = this.scanCostForRing(this.activeRing, count?.revealed ?? 0)
+    // Sonde libre : un module Épique / Légendaire peut annuler le coût.
+    const freeChance = this.specialChances.freescan
+    if (freeChance > 0 && this.combatRng() < freeChance) {
+      cost = ZERO
+      this.pushLog('SONDE LIBRE ▸ MODULE ▸ COÛT ANNULÉ', 'loot')
+    }
     if (this.telemetry.lt(cost)) return false
 
     this.telemetry = this.telemetry.sub(cost)
@@ -708,6 +818,89 @@ export class GameEngine {
     this.probeTimer =
       PROBE_COOLDOWN * Math.max(0.3, 1 - this.talentBonuses.probeCooldownPct / 100)
     this.applyPlayerHit(tile, PROBE_MULTIPLIER, 'probe')
+    this.emit()
+    return true
+  }
+
+  /** Active une compétence (Q, W, E) si elle est débloquée et rechargée. */
+  useSkill(id: SkillId): boolean {
+    if (this.offlineTimer > 0) return false
+    if (this.storyQueue.length > 0 || this.cacheQueue.length > 0) return false
+
+    const definition = SKILLS[id]
+    if (this.level < definition.unlockLevel) return false
+    if (this.skillLock > 0) {
+      this.pushLog(`VERROU ▸ ${definition.name.toUpperCase()} INDISPONIBLE`, 'enemy')
+      this.emit()
+      return false
+    }
+    if (this.skillCooldowns[id] > 0) return false
+    if (id === 'deepscan' && (this.activeRing > MAX_RING || this.frontierKeys.size === 0)) {
+      return false
+    }
+
+    if (definition.costKind === 'telemetry') {
+      const cost = this.skillCost(id)
+      if (this.telemetry.lt(cost)) return false
+      this.telemetry = this.telemetry.sub(cost)
+    } else {
+      const cost = this.skillIntegrityCost(id)
+      if (this.integrity <= cost + 1) return false
+      this.integrity -= cost
+      this.regenDelay = REGEN_DELAY
+    }
+
+    this.skillCooldowns[id] = this.skillCooldown(id)
+
+    if (id === 'overcharge') {
+      this.surgeArmed = true
+      this.pushLog('SURCHARGE ▸ TIR CHARGÉ · CRITIQUE GARANTI', 'level')
+    } else if (id === 'jam') {
+      this.jamTimer = JAM_SECONDS + this.talentBonuses.jamDurationBonus
+      this.pushLog(
+        `BROUILLAGE ▸ ALERTE FIGÉE ${Math.round(this.jamTimer)} s`,
+        'player',
+      )
+    } else {
+      this.deepScan()
+    }
+
+    this.emit()
+    return true
+  }
+
+  /** Ouvre une Cache de données : versement de Télémétrie, XP ou module. */
+  resolveCache(reward: CacheRewardId): boolean {
+    const pending = this.cacheQueue[0]
+    if (!pending) return false
+    const tile = this.grid.get(pending.key)
+    this.cacheQueue = this.cacheQueue.slice(1)
+    this.cacheClaimed.add(pending.key)
+
+    const ring = Math.max(1, Math.min(MAX_RING, tile?.ring ?? this.activeRing))
+    if (reward === 'telemetry') {
+      const gain = new Decimal(80).mul(ringYieldMultiplier(ring))
+      this.telemetry = this.telemetry.add(gain)
+      this.lifetimeTelemetry = this.lifetimeTelemetry.add(gain)
+      this.pushLog(`CACHE OUVERTE ▸ +${formatDecimal(gain)} T`, 'loot')
+    } else if (reward === 'xp') {
+      const xp = Math.round(40 * Math.pow(1.55, ring - 1))
+      this.gainXp(xp)
+      this.pushLog(`CACHE OUVERTE ▸ +${xp} XP`, 'loot')
+    } else {
+      const module = generateModule({
+        id: `mod-${++this.moduleSerial}`,
+        level: Math.max(1, ring + 1),
+        ring,
+        boss: false,
+        rng: this.lootRng,
+        forcedRarity: 'epic',
+      })
+      this.receiveModule(module)
+      this.pushLog('CACHE OUVERTE ▸ MODULE ÉPIQUE EXTRAIT', 'loot')
+    }
+
+    this.recomputeProduction()
     this.emit()
     return true
   }
@@ -1178,6 +1371,15 @@ export class GameEngine {
     this.enemyTimer = 0
     this.probeTimer = 0
     this.offlineTimer = 0
+    this.skillCooldowns = { overcharge: 0, jam: 0, deepscan: 0 }
+    this.surgeArmed = false
+    this.jamTimer = 0
+    this.skillLock = 0
+    this.deepScanTimer = 0
+    this.reinforcementSerial = 0
+    this.cacheQueue = []
+    this.cacheClaimed.clear()
+    this.clusterCounts.clear()
     this.regenDelay = 0
     this.targetKey = null
     this.malus = null
@@ -1260,6 +1462,16 @@ export class GameEngine {
     this.talentRanks = isRecord(data.talents) ? { ...data.talents } : {}
     this.talentBonuses = computeTalentBonuses(this.talentRanks)
     this.talentResets = Math.max(0, Math.floor(this.safeNumber(data.talentResets, 0)))
+    const cooldowns = isRecord(data.skills.cooldowns) ? data.skills.cooldowns : {}
+    this.skillCooldowns = {
+      overcharge: this.safeCooldown(cooldowns.overcharge),
+      jam: this.safeCooldown(cooldowns.jam),
+      deepscan: this.safeCooldown(cooldowns.deepscan),
+    }
+    this.surgeArmed = false
+    this.jamTimer = 0
+    this.skillLock = 0
+    this.deepScanTimer = 0
 
     this.seed = this.safeNumber(data.grid.seed, this.seed)
     const radius = Math.max(1, Math.min(GRID_RADIUS, Math.floor(this.safeNumber(data.grid.radius, GRID_RADIUS))))
@@ -1269,20 +1481,27 @@ export class GameEngine {
     }
     for (const [key, ice] of Object.entries(data.grid.ice)) {
       const tile = this.grid.get(key)
-      if (
-        tile &&
-        ice &&
-        typeof ice === 'object' &&
-        Number.isFinite(ice.hp) &&
-        typeof ice.kind === 'string'
-      ) {
-        tile.ice = { ...ice }
-      }
+      if (!tile || !ice || typeof ice !== 'object' || !isIceKind(ice.kind)) continue
+      if (!Number.isFinite(ice.hp)) continue
+      tile.ice = {
+        ...ice,
+        phase: ice.phase === 2 ? 2 : 1,
+        regenIdle: Number.isFinite(ice.regenIdle) ? ice.regenIdle : 0,
+        abilityTimer: Number.isFinite(ice.abilityTimer) ? ice.abilityTimer : 0,
+      } as IceState
     }
+
+    this.cacheClaimed = new Set(
+      (Array.isArray(data.grid.cacheClaimed) ? data.grid.cacheClaimed : []).filter(
+        (key): key is string => typeof key === 'string',
+      ),
+    )
+    this.cacheQueue = []
+    this.queueRevealedCaches()
 
     this.killedKinds = new Set(
       (Array.isArray(data.killedKinds) ? data.killedKinds : []).filter(
-        (kind): kind is IceKind => kind === 'sentinelle' || kind === 'brouilleur' || kind === 'traceur',
+        (kind): kind is IceKind => isIceKind(kind),
       ),
     )
     this.kills = Math.max(0, Math.floor(this.safeNumber(data.kills, 0)))
@@ -1355,6 +1574,7 @@ export class GameEngine {
       rarity: raw.rarity as Rarity,
       level: this.safeNumber(raw.level, 1),
       affixes,
+      special: isModuleSpecial(raw.special) ? raw.special : null,
       power: this.safeNumber(raw.power, 0),
     }
   }
@@ -1399,7 +1619,14 @@ export class GameEngine {
       },
       talents: { ...this.talentRanks },
       talentResets: this.talentResets,
-      grid: { seed: this.grid.seed, radius: this.grid.radius, revealed, ice },
+      skills: { cooldowns: { ...this.skillCooldowns } },
+      grid: {
+        seed: this.grid.seed,
+        radius: this.grid.radius,
+        revealed,
+        ice,
+        cacheClaimed: [...this.cacheClaimed],
+      },
       killedKinds: [...this.killedKinds],
       activeRing: this.activeRing,
       kills: this.kills,
@@ -1467,8 +1694,8 @@ export class GameEngine {
   /** Pas de simulation à delta time explicite. */
   private update(delta: number): void {
     if (delta <= 0) return
-    // Un encart d'histoire met la simulation en pause : le texte se lit.
-    if (this.storyQueue.length > 0) return
+    // Un encart d'histoire ou une cache ouverte met la simulation en pause.
+    if (this.storyQueue.length > 0 || this.cacheQueue.length > 0) return
 
     this.elapsed += delta
     const gain = this.effectivePerSecond.mul(delta)
@@ -1485,6 +1712,20 @@ export class GameEngine {
     }
     if (this.probeTimer > 0) {
       this.probeTimer = Math.max(0, this.probeTimer - delta)
+    }
+    if (this.skillLock > 0) {
+      this.skillLock = Math.max(0, this.skillLock - delta)
+    }
+    if (this.jamTimer > 0) {
+      this.jamTimer = Math.max(0, this.jamTimer - delta)
+    }
+    if (this.deepScanTimer > 0) {
+      this.deepScanTimer = Math.max(0, this.deepScanTimer - delta)
+    }
+    for (const id of ['overcharge', 'jam', 'deepscan'] as const) {
+      if (this.skillCooldowns[id] > 0) {
+        this.skillCooldowns[id] = Math.max(0, this.skillCooldowns[id] - delta)
+      }
     }
 
     this.autoTimer += delta
@@ -1545,11 +1786,15 @@ export class GameEngine {
       0.6,
       live.ice.alertSeconds / Math.max(0.2, this.stats.alertSlow),
     )
-    this.enemyTimer += delta / seconds
-    if (this.enemyTimer >= 1) {
-      this.enemyTimer -= 1
-      this.applyEnemyHit(live)
+    // BROUILLAGE : l'alerte est figée, la riposte n'arrive pas.
+    if (this.jamTimer <= 0) {
+      this.enemyTimer += delta / seconds
+      if (this.enemyTimer >= 1) {
+        this.enemyTimer -= 1
+        this.applyEnemyHit(live)
+      }
     }
+    this.tickIceTraits(live, delta)
   }
 
   private applyPlayerHit(tile: HexTile, multiplier: number, source: 'auto' | 'probe'): void {
@@ -1557,7 +1802,13 @@ export class GameEngine {
     if (!ice || ice.hp <= 0) return
 
     const variance = 0.9 + this.combatRng() * 0.2
-    const crit = this.combatRng() < this.stats.critPct
+    let crit = this.combatRng() < this.stats.critPct
+    if (this.surgeArmed) {
+      this.surgeArmed = false
+      crit = true
+      multiplier *= OVERCHARGE_MULTIPLIER * (1 + this.talentBonuses.surgePowerPct / 100)
+      this.pushLog('SURCHARGE ▸ IMPACT CHARGÉ · CRITIQUE GARANTI', 'level')
+    }
     let scaled =
       this.stats.puissance * variance * (crit ? this.stats.critMult : 1) * multiplier
     if (source === 'probe') scaled *= 1 + this.talentBonuses.probeDamagePct / 100
@@ -1568,6 +1819,13 @@ export class GameEngine {
     const amount = Math.max(1, Math.round(scaled))
 
     ice.hp = Math.max(0, ice.hp - amount)
+    if (ice.boss && ice.phase === 1 && ice.hp > 0 && ice.hp <= ice.maxHp * 0.5) {
+      ice.phase = 2
+      ice.damage = Math.round(ice.damage * 1.5)
+      ice.alertSeconds *= 0.75
+      this.enemyTimer = 0
+      this.pushLog('NOYAU ▸ PHASE 2 · RIPOSTE ACCÉLÉRÉE', 'enemy')
+    }
     this.hitSerial += 1
     this.lastHit = { serial: this.hitSerial, key: tile.key, amount, crit, source }
     const label = source === 'probe' ? 'SONDE' : 'TIR'
@@ -1595,6 +1853,19 @@ export class GameEngine {
     this.hitSerial += 1
     this.lastHit = { serial: this.hitSerial, key: tile.key, amount, crit: false, source: 'enemy' }
     this.pushLog(`RIPOSTE ▸ ${ice.name} ▸ −${amount} INT`, 'enemy')
+
+    if (ice.kind === 'verrouilleur' && ice.abilityTimer <= 0) {
+      ice.abilityTimer = VERROU_INTERVAL
+      this.skillLock = Math.max(this.skillLock, SKILL_LOCK_SECONDS)
+      this.pushLog(
+        `VERROU ▸ ${ice.name} BLOQUE VOS COMPÉTENCES ${SKILL_LOCK_SECONDS} s`,
+        'enemy',
+      )
+    }
+    if (ice.boss && ice.phase >= 2) {
+      this.skillLock = Math.max(this.skillLock, 2.2)
+      this.pushLog('CONTRE-MESURES ▸ COMPÉTENCES VERROUILLÉES 2 s', 'enemy')
+    }
 
     if (this.integrity <= 0) {
       this.offlineTimer = OFFLINE_SECONDS
@@ -1628,6 +1899,7 @@ export class GameEngine {
     })
     this.receiveModule(module)
     this.killedKinds.add(ice.kind)
+    this.applyKillSpecials()
 
     this.recomputeCharacter(true)
     this.gainXp(ice.xp)
@@ -1709,6 +1981,7 @@ export class GameEngine {
     this.recomputeProduction()
     this.updateActiveRing()
     this.discoverIce(result.revealed)
+    this.queueCaches(result.revealed)
     this.recomputeFrontier()
   }
 
@@ -1767,13 +2040,29 @@ export class GameEngine {
 
   private recomputeProduction(): void {
     this.tileProduction.clear()
+    this.clusterCounts.clear()
     let total = new Decimal(0)
     let nodes = 0
 
     for (const tile of this.grid.list()) {
       if (!tile.revealed || !tile.kind) continue
       if (tile.ice && tile.ice.hp > 0) continue
-      const production = nodeProduction(tile.kind, tile.ring).mul(this.multiplier)
+
+      // Bonus de grappe : chaque voisin révélé du même type produit plus.
+      let cluster = 0
+      if (tile.kind !== 'cache') {
+        for (const neighbor of this.grid.neighborsOf(tile)) {
+          if (!neighbor.revealed || neighbor.kind !== tile.kind) continue
+          if (neighbor.ice && neighbor.ice.hp > 0) continue
+          cluster++
+        }
+        cluster = Math.min(CLUSTER_MAX_NEIGHBORS, cluster)
+      }
+      this.clusterCounts.set(tile.key, cluster)
+
+      const production = nodeProduction(tile.kind, tile.ring)
+        .mul(this.multiplier)
+        .mul(1 + CLUSTER_BONUS_PER_NEIGHBOR * cluster)
       this.tileProduction.set(tile.key, production)
       total = total.add(production)
       nodes++
@@ -1809,7 +2098,247 @@ export class GameEngine {
       damage: ice.damage,
       xp: ice.xp,
       alert: active ? Math.min(1, this.enemyTimer) : 0,
+      phase: ice.phase,
     }
+  }
+
+  /** Chances cumulées des effets spéciaux portés par l'équipement. */
+  private get specialChances(): Record<ModuleSpecial, number> {
+    const chances: Record<ModuleSpecial, number> = { leech: 0, recharge: 0, freescan: 0 }
+    for (const slot of MODULE_SLOTS) {
+      const item = this.equipment[slot]
+      if (!item || !item.special) continue
+      const definition = MODULE_SPECIALS[item.special]
+      chances[item.special] += item.rarity === 'legendary'
+        ? definition.legendaryChance
+        : definition.epicChance
+    }
+    return chances
+  }
+
+  /** Effets spéciaux déclenchés à la destruction d'un ICE. */
+  private applyKillSpecials(): void {
+    const chances = this.specialChances
+
+    if (chances.leech > 0 && this.combatRng() < chances.leech) {
+      const heal = Math.max(1, Math.round(this.stats.integrite * 0.1))
+      this.integrity = Math.min(this.stats.integrite, this.integrity + heal)
+      this.pushLog(`SIPHON ▸ +${heal} INT`, 'loot')
+    }
+
+    if (chances.recharge > 0 && this.combatRng() < chances.recharge) {
+      let ready: SkillId | null = null
+      for (const id of ['overcharge', 'jam', 'deepscan'] as const) {
+        if (this.skillCooldowns[id] <= 0) continue
+        if (!ready || this.skillCooldowns[id] > this.skillCooldowns[ready]) ready = id
+      }
+      if (ready) {
+        this.skillCooldowns[ready] = 0
+        this.pushLog(`RELANCE ▸ ${SKILLS[ready].name.toUpperCase()} PRÊTE`, 'loot')
+      }
+    }
+  }
+
+  /** Mécaniques propres à l'ICE ciblé, évaluées à chaque tick de combat. */
+  private tickIceTraits(tile: HexTile, delta: number): void {
+    const ice = tile.ice
+    if (!ice || ice.hp <= 0) return
+
+    // Réparation périodique : finir vite évite les pulsations de soin.
+    if (ice.kind === 'regenerateur' && !ice.boss) {
+      ice.regenIdle += delta
+      if (ice.regenIdle >= REGEN_INTERVAL_SECONDS && ice.hp < ice.maxHp) {
+        ice.regenIdle = 0
+        const heal = Math.max(1, Math.round(ice.maxHp * REGEN_FRACTION))
+        ice.hp = Math.min(ice.maxHp, ice.hp + heal)
+        this.pushLog(`RÉGÉNÉRATION ▸ ${ice.name} +${heal} PV`, 'enemy')
+      }
+    }
+
+    if (ice.kind === 'essaimeur' || ice.kind === 'verrouilleur') {
+      ice.abilityTimer = Math.max(0, ice.abilityTimer - delta)
+      if (ice.kind === 'essaimeur' && ice.abilityTimer <= 0) {
+        ice.abilityTimer = SPAWN_INTERVAL
+        this.summonReinforcement(tile, ice)
+      }
+    }
+  }
+
+  /** Invocation d'un petit ICE de renfort sur un hex adjacent dégagé. */
+  private summonReinforcement(tile: HexTile, ice: IceState): void {
+    const reinforcements = this.grid
+      .list()
+      .filter((entry) => entry.ice && entry.ice.hp > 0 && entry.ice.code.startsWith('RNF-'))
+      .length
+    const candidates = this.grid
+      .neighborsOf(tile)
+      .filter(
+        (neighbor) =>
+          neighbor.revealed &&
+          neighbor.kind !== null &&
+          (!neighbor.ice || neighbor.ice.hp <= 0),
+      )
+
+    if (candidates.length === 0 || reinforcements >= 2) {
+      this.pushLog(`ESSAIM ▸ ${ice.name} N’A PLUS DE PLACE`, 'enemy')
+      return
+    }
+
+    const target = candidates[Math.floor(this.combatRng() * candidates.length)]
+    if (!target) return
+
+    this.reinforcementSerial += 1
+    const spawn = createIceState(
+      Math.max(1, tile.ring),
+      'sentinelle',
+      false,
+      0,
+      MAX_RING,
+      this.prestigeState.tier,
+    )
+    spawn.name = 'Renfort'
+    spawn.code = `RNF-${String(tile.ring).padStart(2, '0')}${String(
+      this.reinforcementSerial,
+    ).padStart(2, '0')}`
+    spawn.hp = Math.max(1, Math.round(spawn.hp * 0.35))
+    spawn.maxHp = spawn.hp
+    spawn.damage = Math.max(1, Math.round(spawn.damage * 0.5))
+    spawn.xp = Math.round(spawn.xp * 0.35)
+    spawn.level = Math.max(1, tile.ring)
+    target.ice = spawn
+    this.recomputeProduction()
+    this.pushLog(`ESSAIM ▸ ${ice.name} INVOQUE UN RENFORT SUR ${target.key}`, 'enemy')
+  }
+
+  private get cacheView(): CacheView | null {
+    const pending = this.cacheQueue[0]
+    if (!pending) return null
+    const tile = this.grid.get(pending.key)
+    return { key: pending.key, ring: tile?.ring ?? 0, serial: pending.serial }
+  }
+
+  /** Met en file les caches fraîchement révélées, sans doublon. */
+  private queueCaches(keys: readonly string[]): void {
+    for (const key of keys) {
+      const tile = this.grid.get(key)
+      if (!tile || tile.kind !== 'cache' || this.cacheClaimed.has(key)) continue
+      if (this.cacheQueue.some((entry) => entry.key === key)) continue
+      this.cacheSerial += 1
+      this.cacheQueue.push({ key, serial: this.cacheSerial })
+      this.pushLog('CACHE DE DONNÉES ▸ COFFRE DÉTECTÉ', 'loot')
+    }
+  }
+
+  private queueRevealedCaches(): void {
+    const keys: string[] = []
+    for (const tile of this.grid.list()) {
+      if (tile.revealed) keys.push(tile.key)
+    }
+    this.queueCaches(keys)
+  }
+
+  private skillCost(id: SkillId): Decimal {
+    const ring = Math.max(1, Math.min(MAX_RING, this.activeRing))
+    const discount =
+      id === 'deepscan'
+        ? Math.max(
+            0.25,
+            1 -
+              (this.talentBonuses.deepScanCostPct + this.rootBonuses.scanCostPct) / 100,
+          )
+        : 1
+    return new Decimal(SKILLS[id].costBase).mul(ringYieldMultiplier(ring)).mul(discount)
+  }
+
+  private skillIntegrityCost(id: SkillId): number {
+    const fraction = Math.max(
+      0.04,
+      SKILLS[id].costBase * (1 - this.talentBonuses.jamIntegrityCostPct / 100),
+    )
+    return Math.max(1, Math.round(this.stats.integrite * fraction))
+  }
+
+  private skillCooldown(id: SkillId): number {
+    return (
+      SKILLS[id].cooldown * Math.max(0.55, 1 - this.talentBonuses.skillCooldownPct / 100)
+    )
+  }
+
+  private skillView(id: SkillId): SkillView {
+    const definition = SKILLS[id]
+    const unlocked = this.level >= definition.unlockLevel
+    const remaining = this.skillCooldowns[id]
+    const costLabel =
+      definition.costKind === 'telemetry'
+        ? `${formatDecimal(this.skillCost(id))} T`
+        : `${this.skillIntegrityCost(id)} INT`
+    const affordable =
+      definition.costKind === 'telemetry'
+        ? this.telemetry.gte(this.skillCost(id))
+        : this.integrity > this.skillIntegrityCost(id) + 1
+    const blockedBy: SkillBlockedBy = !unlocked
+      ? 'level'
+      : this.skillLock > 0
+        ? 'lock'
+        : remaining > 0
+          ? 'cooldown'
+          : !affordable
+            ? 'cost'
+            : null
+    const active =
+      id === 'overcharge'
+        ? this.surgeArmed
+        : id === 'jam'
+          ? this.jamTimer > 0
+          : this.deepScanTimer > 0
+    const activeRemaining =
+      id === 'jam'
+        ? this.jamTimer
+        : id === 'deepscan'
+          ? this.deepScanTimer
+          : this.surgeArmed
+            ? 1
+            : 0
+
+    return {
+      id,
+      name: definition.name,
+      code: definition.code,
+      icon: definition.icon,
+      hotkey: definition.hotkey,
+      unlocked,
+      unlockLevel: definition.unlockLevel,
+      duration: this.skillCooldown(id),
+      remaining,
+      active,
+      activeRemaining,
+      ready: blockedBy === null,
+      blockedBy,
+      costLabel,
+      affordable,
+      detail: definition.detail,
+    }
+  }
+
+  private deepScan(): void {
+    const count = DEEP_SCAN_HEXES + this.talentBonuses.deepScanBonus
+    const result = autoPulse(this.grid, this.activeRing, count, this.rng, this.pulsesSent + 1)
+    this.deepScanTimer = DEEP_SCAN_SECONDS
+    if (result.revealed.length === 0) {
+      this.pushLog('SCAN PROFOND ▸ FRONT DÉJÀ CARTOGRAPHIÉ', 'system')
+      return
+    }
+    this.registerPulse(result)
+    this.pushLog(
+      `SCAN PROFOND ▸ ${result.revealed.length} HEX · TYPES EXPOSÉS`,
+      'player',
+    )
+  }
+
+  private safeCooldown(value: unknown): number {
+    return typeof value === 'number' && Number.isFinite(value)
+      ? Math.max(0, Math.min(120, value))
+      : 0
   }
 
   private emit(): void {

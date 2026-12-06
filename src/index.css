@@ -199,6 +199,15 @@
     stroke: var(--color-phos);
   }
 
+  /* Liseré de grappe : deux nœuds adjacents du même type produisent plus. */
+  .hex-cluster {
+    fill: none;
+    stroke: rgba(107, 255, 142, 0.55);
+    stroke-width: 1.4;
+    stroke-dasharray: 2.5 2.5;
+    pointer-events: none;
+  }
+
   .hex-frontier {
     fill: rgba(107, 255, 142, 0.03);
     stroke: var(--color-phos);

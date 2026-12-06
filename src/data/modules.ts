@@ -221,6 +221,55 @@ export interface ModuleAffix {
   value: number
 }
 
+export type ModuleSpecial = 'leech' | 'recharge' | 'freescan'
+
+export interface ModuleSpecialDefinition {
+  id: ModuleSpecial
+  label: string
+  code: string
+  description: string
+  /** Chances par module équipé, selon la rareté. */
+  epicChance: number
+  legendaryChance: number
+}
+
+/**
+ * Effets spéciaux réservés aux modules Épiques et Légendaires.
+ * Les chances se cumulent entre les modules équipés.
+ */
+export const MODULE_SPECIALS: Record<ModuleSpecial, ModuleSpecialDefinition> = {
+  leech: {
+    id: 'leech',
+    label: 'Siphon',
+    code: 'SIP',
+    description: 'Chance de récupérer de l’intégrité à chaque ICE détruit.',
+    epicChance: 0.22,
+    legendaryChance: 0.32,
+  },
+  recharge: {
+    id: 'recharge',
+    label: 'Relance',
+    code: 'REL',
+    description: 'Chance de relancer une compétence en recharge à chaque ICE détruit.',
+    epicChance: 0.18,
+    legendaryChance: 0.26,
+  },
+  freescan: {
+    id: 'freescan',
+    label: 'Sonde libre',
+    code: 'SLB',
+    description: 'Chance qu’une sonde ciblée ne coûte aucune Télémétrie.',
+    epicChance: 0.2,
+    legendaryChance: 0.28,
+  },
+}
+
+export const MODULE_SPECIAL_ORDER: readonly ModuleSpecial[] = ['leech', 'recharge', 'freescan']
+
+export function isModuleSpecial(value: unknown): value is ModuleSpecial {
+  return typeof value === 'string' && (MODULE_SPECIAL_ORDER as readonly string[]).includes(value)
+}
+
 export interface ModuleItem {
   id: string
   name: string
@@ -228,6 +277,8 @@ export interface ModuleItem {
   rarity: Rarity
   level: number
   affixes: ModuleAffix[]
+  /** Effet spécial (Épique / Légendaire uniquement). */
+  special: ModuleSpecial | null
   /** Score de comparaison rapide, purement indicatif. */
   power: number
 }

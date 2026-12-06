@@ -5,6 +5,7 @@ import {
   LEGENDARY_MODEL_TAGS,
   MODULE_BASES,
   MODULE_QUALIFIERS,
+  MODULE_SPECIAL_ORDER,
   MODULE_STATES,
   RARITIES,
   SLOT_DEFINITIONS,
@@ -12,6 +13,7 @@ import {
   type ModuleAffix,
   type ModuleItem,
   type ModuleSlot,
+  type ModuleSpecial,
   type Rarity,
 } from '../data/modules'
 
@@ -120,6 +122,12 @@ function buildName(slot: ModuleSlot, rarity: Rarity, rng: () => number): string 
   return core
 }
 
+/** Effet spécial : garanti sur Épique et Légendaire, interdit en dessous. */
+function rollSpecial(rarity: Rarity, rng: () => number): ModuleSpecial | null {
+  if (rarity !== 'epic' && rarity !== 'legendary') return null
+  return MODULE_SPECIAL_ORDER[Math.floor(rng() * MODULE_SPECIAL_ORDER.length)] ?? null
+}
+
 export function modulePower(item: ModuleItem): number {
   let power = 0
   for (const affix of item.affixes) {
@@ -145,6 +153,7 @@ export function generateModule(options: LootOptions): ModuleItem {
     rarity,
     level,
     affixes: stats.map((stat) => rollAffix(stat, rarity, level, rng)),
+    special: rollSpecial(rarity, rng),
     power: 0,
   }
   item.power = modulePower(item)

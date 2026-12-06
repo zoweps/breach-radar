@@ -1,6 +1,16 @@
-import { ICE_DEFINITIONS } from '../data/enemies'
+import {
+  Crosshair,
+  HeartPulse,
+  Lock,
+  Shield,
+  Users,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react'
+import { ICE_DEFINITIONS, type IceIcon } from '../data/enemies'
 import type { CombatLogKind } from '../engine/GameEngine'
 import { useGameStore } from '../store/useGameStore'
+import { SkillBar } from './SkillBar'
 
 const LOG_TONE: Record<CombatLogKind, string> = {
   player: 'text-phos-dim',
@@ -8,6 +18,15 @@ const LOG_TONE: Record<CombatLogKind, string> = {
   system: 'text-mute',
   loot: 'text-phos',
   level: 'text-phos',
+}
+
+const ICE_ICONS: Record<IceIcon, LucideIcon> = {
+  shield: Shield,
+  burst: Zap,
+  target: Crosshair,
+  regen: HeartPulse,
+  lock: Lock,
+  swarm: Users,
 }
 
 function Bar({ ratio, tone }: { ratio: number; tone: string }) {
@@ -27,6 +46,10 @@ export function CombatPanel() {
   const offline = character.offlineRemaining > 0
   const integrityRatio = character.integrity / Math.max(1, character.maxIntegrity)
   const hpRatio = target ? target.hp / Math.max(1, target.maxHp) : 0
+
+  const targetDefinition = target ? ICE_DEFINITIONS[target.kind] : null
+  const TargetIcon = targetDefinition ? ICE_ICONS[targetDefinition.icon] : null
+  const lockedOut = combat.skillLock > 0
 
   return (
     <section className="flex flex-1 flex-col">
@@ -53,16 +76,40 @@ export function CombatPanel() {
         <div className="mt-1.5">
           <Bar ratio={integrityRatio} tone={integrityRatio < 0.3 ? 'bg-danger' : 'bg-phos'} />
         </div>
+        {lockedOut && (
+          <p className="mt-1.5 text-[11px] uppercase tracking-[0.1em] text-danger">
+            verrou ▸ compétences indisponibles {combat.skillLock.toFixed(1)}s
+          </p>
+        )}
       </div>
 
-      {target ? (
+      {target && targetDefinition && TargetIcon ? (
         <div className="px-3.5 py-3">
           <div className="flex items-start justify-between gap-2">
-            <p className="min-w-0 flex-1 truncate text-[15px] text-ember">{target.name}</p>
+            <p className="flex min-w-0 flex-1 items-center gap-1.5">
+              <TargetIcon
+                className="h-4 w-4 shrink-0"
+                style={{ color: targetDefinition.color }}
+                strokeWidth={1.9}
+              />
+              <span className="truncate text-[15px]" style={{ color: targetDefinition.color }}>
+                {target.name}
+              </span>
+            </p>
             <span className="shrink-0 text-[11px] uppercase tracking-[0.1em] text-ember">
-              {target.boss ? 'boss' : ICE_DEFINITIONS[target.kind].label} · niv {target.level}
+              {target.boss ? 'boss' : targetDefinition.label} · niv {target.level}
             </span>
           </div>
+
+          <p className="mt-1 text-[11px] leading-snug text-mute">
+            {targetDefinition.trait}
+            {target.boss ? (
+              <span className={target.phase > 1 ? 'text-danger' : 'text-phos-dim'}>
+                {' '}
+                · phase {target.phase}
+              </span>
+            ) : null}
+          </p>
 
           <div className="mt-2 flex items-baseline justify-between text-[11px] tabular-nums text-mute">
             <span>PV</span>
@@ -72,8 +119,11 @@ export function CombatPanel() {
           </div>
           <div className="mt-1 h-2 bg-line">
             <div
-              className="h-full bg-ember transition-[width] duration-150"
-              style={{ width: `${Math.round(hpRatio * 100)}%` }}
+              className="h-full transition-[width] duration-150"
+              style={{
+                width: `${Math.round(hpRatio * 100)}%`,
+                backgroundColor: targetDefinition.color,
+              }}
             />
           </div>
 
@@ -127,6 +177,8 @@ export function CombatPanel() {
           </p>
         </div>
       )}
+
+      <SkillBar />
 
       <div className="mt-3 flex flex-1 flex-col border-t border-line px-3.5 py-2.5">
         <p className="term-label mb-1.5">journal</p>
