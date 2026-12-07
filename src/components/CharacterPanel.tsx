@@ -102,36 +102,36 @@ export function CharacterPanel() {
             return (
               <div
                 key={slot}
-                className="flex min-h-[56px] flex-1 items-center gap-2.5 border-l-2 bg-panel-2 px-3 py-2"
+                className="flex min-h-[56px] flex-1 items-start gap-2.5 border-l-2 bg-panel-2 px-3 py-2"
                 style={{ borderLeftColor: color ?? 'var(--color-line)' }}
               >
                 <Icon
-                  className="h-4 w-4 shrink-0"
+                  className="mt-0.5 h-4 w-4 shrink-0"
                   strokeWidth={1.8}
-                  style={{ color: color ?? '#7c9887' }}
+                  style={{ color: color ?? 'var(--color-dim)' }}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="w-[96px] shrink-0 text-[11px] uppercase tracking-[0.06em] text-mute">
+                    <span className="shrink-0 text-[11px] uppercase tracking-[0.06em] text-mute">
                       {definition.label}
                     </span>
-                    {item ? (
-                      <span
-                        className="min-w-0 flex-1 truncate text-[12px]"
-                        style={{ color }}
-                        title={item.affixes.map(formatAffix).join(' · ')}
-                      >
-                        {item.name}
-                      </span>
-                    ) : (
-                      <span className="flex-1 text-[12px] text-dim">— slot vide —</span>
-                    )}
                     {item && (
                       <span className="shrink-0 text-[11px] tabular-nums text-dim">
                         ◈{item.power}
                       </span>
                     )}
                   </div>
+                  {item ? (
+                    <p
+                      className="mt-0.5 break-words text-[12px] leading-snug"
+                      style={{ color }}
+                      title={item.affixes.map(formatAffix).join(' · ')}
+                    >
+                      {item.name}
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 text-[12px] text-dim">— slot vide —</p>
+                  )}
                   <p className="mt-0.5 truncate text-[11px] leading-tight text-dim">
                     {item
                       ? item.affixes.map(formatAffix).join(' · ')

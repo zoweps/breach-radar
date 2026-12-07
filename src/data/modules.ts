@@ -183,7 +183,7 @@ export const RARITIES: Record<Rarity, RarityDefinition> = {
   common: {
     id: 'common',
     label: 'Commun',
-    color: '#6bff8e',
+    color: 'var(--color-common)',
     rank: 0,
     affixCount: 1,
     potency: 1,
@@ -191,7 +191,7 @@ export const RARITIES: Record<Rarity, RarityDefinition> = {
   rare: {
     id: 'rare',
     label: 'Rare',
-    color: '#5ec8ff',
+    color: 'var(--color-rare)',
     rank: 1,
     affixCount: 2,
     potency: 1.45,
@@ -199,7 +199,7 @@ export const RARITIES: Record<Rarity, RarityDefinition> = {
   epic: {
     id: 'epic',
     label: 'Épique',
-    color: '#c98bff',
+    color: 'var(--color-epic)',
     rank: 2,
     affixCount: 3,
     potency: 2,
@@ -207,7 +207,7 @@ export const RARITIES: Record<Rarity, RarityDefinition> = {
   legendary: {
     id: 'legendary',
     label: 'Légendaire',
-    color: '#ffc75a',
+    color: 'var(--color-legendary)',
     rank: 3,
     affixCount: 4,
     potency: 2.8,

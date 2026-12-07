@@ -11,7 +11,7 @@ import { SkillBar } from './SkillBar'
 
 const HEX_SIZE = 26
 const HEX_POINTS = hexPolygonPoints(HEX_SIZE, 1.5)
-const EMBER = '#ff9a6b'
+const EMBER = '#ffb454'
 const ZOOM_PADDING = HEX_SIZE * 0.6
 /** Liseré intérieur des hexagones en grappe. */
 const CLUSTER_POINTS = hexPolygonPoints(HEX_SIZE, 6)
@@ -237,7 +237,7 @@ const HexCell = memo(function HexCell({
           {hasIce && (
             <>
               <IceGlyph kind={iceKind} color={iceColor} />
-              <rect x="-11" y={HEX_SIZE - 9} width="22" height="3.4" fill="#180d08" />
+              <rect x="-11" y={HEX_SIZE - 9} width="22" height="3.4" fill="#241a09" />
               <rect
                 x="-10.6"
                 y={HEX_SIZE - 8.6}
@@ -294,11 +294,11 @@ const HexCell = memo(function HexCell({
                 y="-6"
                 width="14"
                 height="12"
-                className="fill-none stroke-phos"
-                strokeWidth="1"
+                className="fill-none stroke-cyan"
+                strokeWidth="1.2"
               />
-              <path d="M-3 -6 V6" className="stroke-phos" strokeWidth="1" />
-              <circle cx="3" cy="0" r="1.6" className="fill-phos" />
+              <path d="M-3 -6 V6" className="stroke-cyan" strokeWidth="1" />
+              <circle cx="3" cy="0" r="1.6" className="fill-cyan" />
             </g>
           )}
 
@@ -310,7 +310,7 @@ const HexCell = memo(function HexCell({
             <path
               d="M0 -5.5 L5.5 4.5 H-5.5 Z"
               fill="none"
-              stroke={affordable ? 'rgba(255,154,107,0.95)' : 'rgba(255,154,107,0.35)'}
+              stroke={affordable ? 'rgba(255,180,84,0.95)' : 'rgba(255,180,84,0.4)'}
               strokeWidth="1.2"
             />
           )}
@@ -318,7 +318,7 @@ const HexCell = memo(function HexCell({
           {!revealed && frontier && !iceAhead && (
             <path
               d="M-4 0 H4 M0 -4 V4"
-              stroke={affordable ? 'rgba(107,255,142,0.8)' : 'rgba(107,255,142,0.3)'}
+              stroke={affordable ? 'rgba(107,255,142,0.9)' : 'rgba(107,255,142,0.35)'}
               strokeWidth="1"
             />
           )}
@@ -329,7 +329,7 @@ const HexCell = memo(function HexCell({
               y="13"
               fontSize="7.5"
               fill={ICE_DEFINITIONS[deepKind].color}
-              stroke="rgba(3,6,4,0.85)"
+              stroke="rgba(7,17,15,0.9)"
               strokeWidth="1.6"
               paintOrder="stroke"
               style={{ letterSpacing: '0.06em' }}
@@ -604,7 +604,7 @@ export function RadarCanvas() {
               y={gridBounds.minY - ZOOM_PADDING}
               width={gridBounds.width + ZOOM_PADDING * 2}
               height={gridBounds.height + ZOOM_PADDING * 2}
-              fill="#040a06"
+              fill="#0a1a16"
               onClick={() => setSelectedKey(null)}
             />
 
@@ -617,7 +617,7 @@ export function RadarCanvas() {
                 // donc toujours contenus dans la grille (pas d'arc coupé au bord).
                 r={HEX_SIZE * (1.5 * (index + 1) + 0.35)}
                 fill="none"
-                stroke="#102319"
+                stroke="#1d3d33"
                 strokeWidth="1"
                 strokeDasharray="3 7"
               />
@@ -627,7 +627,7 @@ export function RadarCanvas() {
               y1={-sweepRadius / 2}
               x2="0"
               y2={sweepRadius / 2}
-              stroke="#12261a"
+              stroke="#1d3d33"
               strokeWidth="1"
             />
             <line
@@ -635,7 +635,7 @@ export function RadarCanvas() {
               y1="0"
               x2={sweepRadius / 2}
               y2="0"
-              stroke="#12261a"
+              stroke="#1d3d33"
               strokeWidth="1"
             />
 
@@ -653,7 +653,7 @@ export function RadarCanvas() {
                 y1="0"
                 x2="0"
                 y2={-(sweepRadius / 2)}
-                stroke="rgba(107,255,142,0.45)"
+                stroke="rgba(107,255,142,0.55)"
                 strokeWidth="1"
               />
               <path
@@ -662,7 +662,7 @@ export function RadarCanvas() {
                 } 0 0 1 ${((sweepRadius / 2) * Math.sin(Math.PI / 9)).toFixed(2)} ${(
                   -(sweepRadius / 2) * Math.cos(Math.PI / 9)
                 ).toFixed(2)} Z`}
-                fill="rgba(107,255,142,0.05)"
+                fill="rgba(107,255,142,0.08)"
               />
             </g>
 
@@ -780,7 +780,7 @@ export function RadarCanvas() {
               <span className="text-ember">◭</span> pare-feu
             </p>
             <p>
-              <span className="text-phos">▣</span> cache
+              <span className="text-cyan">▣</span> cache
             </p>
           </div>
 
@@ -849,7 +849,7 @@ export function RadarCanvas() {
             </div>
             <div className="shrink-0 text-right">
               {selected.kind === 'cache' ? (
-                <p className="text-[13px] uppercase tracking-[0.12em] text-phos">
+                <p className="text-[13px] uppercase tracking-[0.12em] text-cyan">
                   {selected.cacheClaimed ? 'coffre ouvert' : 'coffre scellé'}
                 </p>
               ) : (

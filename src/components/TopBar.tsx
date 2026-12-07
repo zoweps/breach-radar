@@ -20,7 +20,7 @@ function Readout({ label, value, unit, highlight = false, danger = false }: Read
       <p className="mt-0.5 flex items-baseline gap-1 tabular-nums">
         <span
           className={`min-w-0 truncate text-[15px] leading-none sm:text-[17px] ${
-            danger ? 'text-danger' : highlight ? 'text-phos' : 'text-ink'
+            danger ? 'text-danger' : highlight ? 'text-cyan' : 'text-ink'
           }`}
         >
           {value}

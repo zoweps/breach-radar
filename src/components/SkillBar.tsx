@@ -29,9 +29,9 @@ function SkillButton({ skill, compact, lockedOut, onUse }: SkillButtonProps) {
     : skill.blockedBy === 'lock' || lockedOut
       ? 'text-danger'
       : active
-        ? 'text-phos'
+        ? 'text-cyan'
         : skill.ready
-          ? 'text-ink'
+          ? 'text-cyan'
           : 'text-mute'
 
   const status = !skill.unlocked
@@ -55,21 +55,21 @@ function SkillButton({ skill, compact, lockedOut, onUse }: SkillButtonProps) {
       aria-label={`${skill.name} ${skill.hotkey} · ${status}`}
       className={`group relative flex min-w-0 flex-1 items-center gap-2 border px-2 py-1.5 text-left transition-colors ${
         active
-          ? 'border-phos bg-phos/10'
+          ? 'border-cyan bg-cyan/15'
           : skill.ready && !lockedOut
-            ? 'border-phos-faint bg-panel-2 hover:border-phos hover:bg-phos/10'
+            ? 'border-cyan/35 bg-panel-2 hover:border-cyan hover:bg-cyan/10'
             : 'border-line bg-panel'
       } ${compact ? '' : 'sm:px-2.5'}`}
     >
       <span className="relative flex h-9 w-9 shrink-0 items-center justify-center">
         <svg viewBox="0 0 36 36" className="absolute inset-0 h-9 w-9 -rotate-90">
-          <circle cx="18" cy="18" r={RING_RADIUS} fill="none" stroke="#12261a" strokeWidth="2" />
+          <circle cx="18" cy="18" r={RING_RADIUS} fill="none" className="stroke-line" strokeWidth="2" />
           <circle
             cx="18"
             cy="18"
             r={RING_RADIUS}
             fill="none"
-            stroke={active ? '#6bff8e' : skill.ready ? '#3d9455' : '#7c9887'}
+            stroke={active ? '#5fd9e8' : skill.ready ? 'rgba(95, 217, 232, 0.75)' : '#93b3a8'}
             strokeWidth="2"
             strokeDasharray={RING_LENGTH}
             strokeDashoffset={RING_LENGTH * progress}
@@ -92,7 +92,7 @@ function SkillButton({ skill, compact, lockedOut, onUse }: SkillButtonProps) {
         </span>
         <span className="mt-0.5 flex items-baseline justify-between gap-1 text-[10px] text-mute">
           <span className="truncate">{skill.costLabel}</span>
-          <span className="shrink-0 border border-phos-faint px-1 leading-tight text-phos-dim">
+          <span className="shrink-0 border border-cyan/35 px-1 leading-tight text-cyan-dim">
             {skill.hotkey}
           </span>
         </span>

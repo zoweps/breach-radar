@@ -3,20 +3,40 @@
 @theme {
   --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --color-void: #030604;
-  --color-panel: #050b07;
-  --color-panel-2: #071009;
-  --color-line: #12261a;
-  --color-line-bright: #1f4029;
+  /* Surfaces : fond vert-bleu très sombre, panneaux un cran plus clairs. */
+  --color-void: #07110f;
+  --color-panel: #0e1f1b;
+  --color-panel-2: #132922;
+  --color-line: rgba(107, 255, 142, 0.2);
+  --color-line-bright: rgba(107, 255, 142, 0.35);
+
+  /* Vert phosphore : accent principal, nœuds, progression. */
   --color-phos: #6bff8e;
-  --color-phos-dim: #3d9455;
-  --color-phos-faint: #1a3a25;
-  --color-ink: #dcf3e1;
-  --color-mute: #a3c0ac;
-  --color-dim: #7c9887;
-  /* Accent d'alerte : réservé aux pare-feux, ripostes et pertes de stats. */
-  --color-ember: #ff9a6b;
-  --color-danger: #ff6b6b;
+  --color-phos-dim: #4ecb84;
+  --color-phos-faint: rgba(107, 255, 142, 0.32);
+
+  /* Cyan : informations, compétences, Télémétrie. */
+  --color-cyan: #5fd9e8;
+  --color-cyan-dim: #3aa9bd;
+  --color-cyan-faint: rgba(95, 217, 232, 0.35);
+
+  /* Ambre : alertes, ICE, avertissements. */
+  --color-amber: #ffb454;
+  --color-amber-dim: #d18b2c;
+  --color-ember: #ffb454;
+
+  --color-ink: #eaf7f0;
+  --color-mute: #b7d2c7;
+  --color-dim: #93b3a8;
+
+  /* Raretés des modules : gris clair, bleu, violet, or. */
+  --color-common: #cdd9d4;
+  --color-rare: #5aa9ff;
+  --color-epic: #bd8bff;
+  --color-legendary: #ffc75a;
+
+  /* Rouge doux : dégâts subis et intégrité basse. */
+  --color-danger: #ff8f8f;
 }
 
 @layer base {
@@ -30,8 +50,8 @@
     margin: 0;
     background-color: var(--color-void);
     background-image:
-      linear-gradient(rgba(18, 38, 26, 0.45) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(18, 38, 26, 0.45) 1px, transparent 1px);
+      linear-gradient(rgba(107, 255, 142, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(107, 255, 142, 0.06) 1px, transparent 1px);
     background-size: 72px 72px;
     color: var(--color-ink);
     font-family: var(--font-mono);
@@ -84,7 +104,7 @@
 
 @layer components {
   .panel {
-    border: 1px solid var(--color-line);
+    border: 1px solid var(--color-line-bright);
     background-color: var(--color-panel);
   }
 
@@ -95,7 +115,7 @@
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.6rem 0.8rem;
-    border-bottom: 1px solid var(--color-line);
+    border-bottom: 1px solid var(--color-line-bright);
     font-size: 12px;
     letter-spacing: 0.16em;
     text-transform: uppercase;
@@ -142,12 +162,12 @@
 
   .radar-stage {
     position: relative;
-    background-color: #040a06;
+    /* Pas de halo ni de dégradé : le contraste vient des couleurs de la grille. */
+    background-color: #0a1a16;
     background-image:
-      radial-gradient(circle at 50% 50%, rgba(107, 255, 142, 0.045), transparent 65%),
-      linear-gradient(rgba(18, 38, 26, 0.55) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(18, 38, 26, 0.55) 1px, transparent 1px);
-    background-size: auto, 26px 26px, 26px 26px;
+      linear-gradient(rgba(107, 255, 142, 0.12) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(107, 255, 142, 0.12) 1px, transparent 1px);
+    background-size: 26px 26px, 26px 26px;
   }
 
   .radar-crt::after {
@@ -172,15 +192,15 @@
   }
 
   .hex-locked {
-    fill: #040806;
-    stroke: #0f2118;
-    opacity: 0.62;
+    fill: #0c1d19;
+    stroke: rgba(107, 255, 142, 0.16);
+    opacity: 1;
     pointer-events: none;
   }
 
   .hex-empty {
-    fill: #06100a;
-    stroke: #1a3322;
+    fill: #10241f;
+    stroke: rgba(107, 255, 142, 0.3);
     cursor: pointer;
   }
 
@@ -189,27 +209,27 @@
   }
 
   .hex-node {
-    fill: rgba(107, 255, 142, 0.05);
-    stroke: rgba(107, 255, 142, 0.38);
+    fill: rgba(107, 255, 142, 0.14);
+    stroke: rgba(107, 255, 142, 0.7);
     cursor: pointer;
   }
 
   .hex-node:hover {
-    fill: rgba(107, 255, 142, 0.12);
+    fill: rgba(107, 255, 142, 0.24);
     stroke: var(--color-phos);
   }
 
   /* Liseré de grappe : deux nœuds adjacents du même type produisent plus. */
   .hex-cluster {
     fill: none;
-    stroke: rgba(107, 255, 142, 0.55);
-    stroke-width: 1.4;
+    stroke: rgba(107, 255, 142, 0.95);
+    stroke-width: 1.6;
     stroke-dasharray: 2.5 2.5;
     pointer-events: none;
   }
 
   .hex-frontier {
-    fill: rgba(107, 255, 142, 0.03);
+    fill: rgba(107, 255, 142, 0.1);
     stroke: var(--color-phos);
     stroke-dasharray: 4 3;
     cursor: crosshair;
@@ -217,7 +237,7 @@
   }
 
   .hex-frontier:hover {
-    fill: rgba(107, 255, 142, 0.1);
+    fill: rgba(107, 255, 142, 0.2);
   }
 
   .hex-frontier.hex-frontier-locked {
@@ -227,7 +247,7 @@
   }
 
   .hex-selected {
-    stroke: #eafff0;
+    stroke: #ffffff;
     stroke-width: 2;
   }
 
@@ -240,7 +260,7 @@
     font-size: 10px;
     letter-spacing: 0.04em;
     paint-order: stroke;
-    stroke: rgba(3, 6, 4, 0.8);
+    stroke: rgba(7, 17, 15, 0.9);
     stroke-width: 2px;
     animation: float-up 1.4s ease-out forwards;
   }
@@ -265,20 +285,20 @@
   }
 
   .hex-ice {
-    fill: rgba(255, 154, 107, 0.07);
-    stroke: rgba(255, 154, 107, 0.5);
+    fill: rgba(255, 180, 84, 0.16);
+    stroke: rgba(255, 180, 84, 0.8);
     cursor: crosshair;
   }
 
   .hex-ice:hover {
-    fill: rgba(255, 154, 107, 0.16);
-    stroke: var(--color-ember);
+    fill: rgba(255, 180, 84, 0.26);
+    stroke: var(--color-amber);
   }
 
   .hex-ice-boss {
-    fill: rgba(255, 154, 107, 0.13);
-    stroke: var(--color-ember);
-    stroke-width: 1.4;
+    fill: rgba(255, 180, 84, 0.24);
+    stroke: var(--color-amber);
+    stroke-width: 1.6;
   }
 
   .hex-targeted {
@@ -294,7 +314,7 @@
   }
 
   .float-enemy {
-    fill: var(--color-ember);
+    fill: var(--color-danger);
   }
 
   .shot-line {
